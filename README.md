@@ -1,4 +1,4 @@
-# Seven Card Draw
+# Canadian Lotto Cousins: Seven Card Draw
 
 One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
 
