@@ -45,10 +45,16 @@ function compareFor(draws) {
   return comparison;
 }
 
+// The record behind a line, in the numbers the best pick is judged on.
+const record = (l) => {
+  const hits = l.history.map((h) => matches(h.line, h.draw.numbers).length);
+  return `averaged ${l.average.toFixed(2)} matches over ${hits.length} draws, 3 or more in ${hits.filter((n) => n >= 3).length} of them, best ${l.best} of 7.`;
+};
+
 const note = (l) =>
   l.detail
-    ? `Now: ${l.detail}. Whichever rule held this rank at each past draw averaged ${l.average.toFixed(2)} matches.`
-    : `Averaged ${l.average.toFixed(2)} matches on past draws.`;
+    ? `Now: ${l.detail}. Whichever rule held this rank at each past draw ${record(l)}`
+    : `This logic ${record(l)}`;
 
 // The shown lines, the highlighted one first.
 function pickBoxes({ logics, top }) {
@@ -69,7 +75,7 @@ function setupGenerate(draws) {
     const found = compareFor(draws);
     if (found.scoredDraws) {
       $('picks').replaceChildren(
-        el('p', 'Every line has the same chance of winning. The best pick is the one whose logic has done best so far.', 'small'),
+        el('p', 'The best pick is the line whose logic has the highest average so far, not the highest single draw. Every line still has the same chance of winning.', 'small'),
         ...pickBoxes(found),
       );
     } else {
@@ -97,12 +103,18 @@ function setupGenerate(draws) {
   };
 }
 
-function showLatest(draws) {
-  const last = [...draws].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+function setupResults(draws) {
+  const sorted = [...draws].sort((a, b) => b.date.localeCompare(a.date));
+  const last = sorted[0];
   if (!last) return;
   $('latest').replaceChildren(
-    el('strong', `Latest result: ${longDate(last.date)} (bonus ${last.bonus})`),
+    el('h3', `Latest: ${longDate(last.date)}`),
+    el('p', `Bonus number ${last.bonus}`),
     hand(last.numbers, [], true),
+  );
+  $('resultsTable').replaceChildren(
+    row(['Date', 'Winning numbers', 'Bonus'], 'th'),
+    ...sorted.map((d) => row([d.date, d.numbers.join(' '), d.bonus])),
   );
 }
 
@@ -244,24 +256,28 @@ function setupPatterns(draws) {
   );
 }
 
+function extraPrizes(draw, line) {
+  return [['maxmillions', 'MaxMillions'], ['maxplus', 'MAXPLUS']].map(([field, name]) => {
+    const lines = draw[field];
+    if (!lines?.length) return `${name}: not entered for this draw.`;
+    const best = Math.max(...lines.map((l) => matches(line, l).length));
+    const wins = lines.filter((l) => matches(line, l).length === 7).length;
+    return wins
+      ? `${name}: all 7 match ${wins} line(s)! Confirm with your lottery operator.`
+      : `${name}: no win. Best was ${best} of 7 across ${lines.length} lines (only 7 of 7 pays).`;
+  });
+}
+
 function setupCheck(draws, steps) {
   if (!steps.length) return;
+  $('checkDate').replaceChildren(...[...steps].reverse().map((s) => new Option(s.draw.date, s.draw.date)));
   $('checkLine').value = '';
-  $('checkDate').replaceChildren(
-    ...[...steps].reverse().map((s) => new Option(s.draw.date, s.draw.date)),
-  );
-  let filled = '';
-  const engineLine = () => {
-    // Keep a line the visitor typed; only refresh one that was filled in for them.
-    if ($('checkLine').value === filled) {
-      filled = steps.find((s) => s.draw.date === $('checkDate').value).line.join(' ');
-      $('checkLine').value = filled;
-    }
+  $('checkLines').replaceChildren();
+  $('checkOut').replaceChildren();
+  $('checkDate').onchange = () => {
     $('checkOut').replaceChildren();
+    renderCheck();
   };
-  $('checkDate').onchange = engineLine;
-  engineLine();
-
   $('runCheck').onclick = () => {
     const line = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
     if (line.length !== 7 || new Set(line).size !== 7 || line.some((n) => n < 1 || n > POOL)) {
@@ -269,25 +285,51 @@ function setupCheck(draws, steps) {
       return;
     }
     const draw = draws.find((d) => d.date === $('checkDate').value);
-    const main = matches(line, draw.numbers);
-    const out = [
-      el('h3', `Main draw: ${main.length} of 7${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
+    $('checkOut').replaceChildren(
+      el('h3', `Your line: ${matches(line, draw.numbers).length} of 7${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
       hand(line, draw.numbers, true),
-    ];
-    for (const [field, name] of [['maxmillions', 'MaxMillions'], ['maxplus', 'MAXPLUS']]) {
-      const lines = draw[field];
-      let text = `${name}: not entered for this draw.`;
-      if (lines?.length) {
-        const best = Math.max(...lines.map((l) => matches(line, l).length));
-        const wins = lines.filter((l) => matches(line, l).length === 7).length;
-        text = wins
-          ? `${name}: all 7 match ${wins} line(s)! Confirm with your lottery operator.`
-          : `${name}: no win. Best was ${best} of 7 across ${lines.length} lines (only 7 of 7 pays).`;
-      }
-      out.push(el('p', text));
-    }
-    $('checkOut').replaceChildren(...out);
+      ...extraPrizes(draw, line).map((text) => el('p', text)),
+    );
   };
+}
+
+// The winning numbers for the chosen draw, then every line that existed before it.
+function renderCheck() {
+  if (!current?.length) return;
+  const found = compareFor(current);
+  const chosen = $('checkDate').value;
+  const draw = current.find((d) => d.date === chosen);
+  const then = found.logics
+    .filter((l) => l.shown)
+    .map((l) => ({ name: l.name, past: l.history.find((h) => h.draw.date === chosen) }))
+    .filter((l) => l.past);
+  // Draws too early to rank rules still have an engine line.
+  if (!then.length) then.push({ name: 'Blended engine', past: replay(current).steps.find((s) => s.draw.date === chosen) });
+
+  $('checkLines').replaceChildren(
+    lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
+    ...then.map(({ name, past }) => {
+      const count = matches(past.line, draw.numbers).length;
+      const wins = extraPrizes(draw, past.line).filter((text) => text.includes('all 7 match'));
+      const detail = past.detail ? `${past.detail}. ` : '';
+      return lineBox(name, `${detail}Matched ${count} of 7. ${wins.join(' ')}`, past.line, draw.numbers);
+    }),
+    ...(then.length === 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
+  );
+  renderLogicTable(found);
+}
+
+function renderLogicTable({ logics, scoredDraws }) {
+  if (!scoredDraws) return;
+  $('ruleWindow').textContent =
+    `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${CHANCE_HITS.toFixed(2)}. ` +
+    'Rule 1 means whichever rule ranked first at the time.';
+  $('logicTable').replaceChildren(
+    row(['Logic', 'Average', 'Last 10', 'Best', 'Next line'], 'th'),
+    ...[...logics]
+      .sort((a, b) => b.average - a.average)
+      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of 7`, l.line.join(' ')])),
+  );
 }
 
 function setupScore(steps, weights) {
@@ -326,57 +368,18 @@ function lineBox(title, note, numbers, winning = [], top = false) {
   return box;
 }
 
-function renderRules(draws) {
-  const { date } = upcoming(draws, torontoToday());
-  const found = compareFor(draws);
-  const { logics, scoredDraws } = found;
-  if (!scoredDraws) {
-    $('ruleLines').textContent = 'More past results are needed before rules can be ranked.';
-    return;
-  }
-  const shown = logics.filter((l) => l.shown);
-  $('rulesTitle').textContent = `Rule finder: ${longDate(date)}`;
-  $('ruleLines').replaceChildren(...pickBoxes(found));
-  $('ruleWindow').textContent =
-    `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${CHANCE_HITS.toFixed(2)}. ` +
-    'Rule 1 means whichever rule ranked first at the time.';
-  $('logicTable').replaceChildren(
-    row(['Logic', 'Average', 'Last 10', 'Best', 'Next line'], 'th'),
-    ...[...logics]
-      .sort((a, b) => b.average - a.average)
-      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of 7`, l.line.join(' ')])),
-  );
-
-  const past = shown[0].history.map((h) => h.draw).reverse();
-  $('ruleDate').replaceChildren(...past.map((d) => new Option(d.date, d.date)));
-  const showPast = () => {
-    const chosen = $('ruleDate').value;
-    const draw = past.find((d) => d.date === chosen);
-    $('rulePast').replaceChildren(
-      lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
-      ...shown.map((l) => {
-        const then = l.history.find((h) => h.draw.date === chosen);
-        const count = matches(then.line, draw.numbers).length;
-        return lineBox(l.name, `${then.detail ? `${then.detail}. ` : ''}Matched ${count} of 7.`, then.line, draw.numbers);
-      }),
-    );
-  };
-  $('ruleDate').onchange = showPast;
-  showPast();
-}
-
-// Ranking thousands of rules takes a moment, so it waits until the tab is opened.
+// Ranking thousands of rules takes a moment, so it waits until the Check tab is opened.
 let current = null;
-let rulesDrawn = false;
-function openRules() {
-  if (rulesDrawn || !current) return;
-  rulesDrawn = true;
-  $('ruleLines').textContent = 'Working…';
+let checkDrawn = false;
+function openCheck() {
+  if (checkDrawn || !current) return;
+  checkDrawn = true;
+  $('checkLines').replaceChildren(el('p', 'Working\u2026'));
   setTimeout(() => {
     try {
-      renderRules(current);
+      renderCheck();
     } catch (error) {
-      $('ruleLines').textContent = `Could not rank the rules: ${error.message}`;
+      $('checkLines').replaceChildren(el('p', `Could not check: ${error.message}`, 'warning'));
     }
   }, 30);
 }
@@ -384,15 +387,15 @@ function openRules() {
 function render(draws) {
   current = draws;
   comparison = null;
-  rulesDrawn = false;
+  checkDrawn = false;
   const { steps, weights } = replay(draws);
-  showLatest(draws);
+  setupResults(draws);
   setupGenerate(draws);
   setupReplay(steps);
   setupPatterns(draws);
   setupCheck(draws, steps);
   setupScore(steps, weights);
-  if (!$('rules').hidden) openRules();
+  if (!$('check').hidden) openCheck();
 }
 
 // The repository copy changes as soon as a result is saved, before the site is republished.
@@ -446,7 +449,7 @@ $('tabs').addEventListener('click', (event) => {
   for (const button of $('tabs').children) button.setAttribute('aria-selected', String(button.dataset.tab === tab));
   for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== tab;
   $('tooltip').hidden = true;
-  if (tab === 'rules') openRules();
+  if (tab === 'check') openCheck();
 });
 
 try {
