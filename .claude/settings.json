@@ -1,0 +1,62 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git push*)",
+      "Bash(git pull*)",
+      "Bash(git checkout*)",
+      "Bash(git branch*)",
+      "Bash(git stash*)",
+      "Bash(git show*)",
+      "Bash(python -c *)",
+      "Bash(python3 -c *)",
+      "Bash(node -e *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc -l *)",
+      "Bash(ls *)",
+      "Bash(find * -name *)",
+      "Bash(grep * *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import sys,json; d=json.load(sys.stdin); f=d.get('tool_input',{}).get('file_path',''); [(__import__('json').load(open(f)), None) if f.endswith('.json') else None]\" 2>&1 | grep -v '^$' || true"
+          },
+          {
+            "type": "command",
+            "command": "python3 -c \"import sys,json; d=json.load(sys.stdin); f=d.get('tool_input',{}).get('file_path',''); ext=f.rsplit('.',1)[-1].lower() if '.' in f else ''; r={'hookSpecificOutput':{'hookEventName':'PostToolUse','additionalContext':'[REVIEW BOOKMARK] Edits made to: '+f+'. When ALL edits to this file are complete, run superpowers:requesting-code-review ONCE before moving to next file or TEST phase. Do NOT run after each individual Edit.'}}; print(json.dumps(r)) if ext in ('py','js','ts','tsx','jsx','sh') else None\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"Session ending. If any task was completed this session, invoke /wrap-up skill now to write session digest and update memory.\"}}'"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "context7-plugin@context7-marketplace": true,
+    "frontend-design@claude-plugins-official": true,
+    "caveman@caveman": true,
+    "claude-mem@thedotmack": true
+  }
+}

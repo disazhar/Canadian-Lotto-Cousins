@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seven Card Draw: Lotto Max generator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Seven Card Draw</h1>
+    <p>One line for each Tuesday and Friday Lotto Max draw.</p>
+    <p class="notice">For fun only. Lotto Max draws are random: nothing here can predict them or improve the
+      1 in 133,784,560 chance of matching all 7. Play only what you can afford to lose.</p>
+  </header>
+
+  <nav id="tabs">
+    <button data-tab="generate" aria-selected="true">Generate</button>
+    <button data-tab="replay">Replay</button>
+    <button data-tab="patterns">Patterns</button>
+    <button data-tab="check">Check</button>
+    <button data-tab="score">Scoreboard</button>
+  </nav>
+
+  <main>
+    <p id="status" role="status">Loading results…</p>
+
+    <section id="generate">
+      <h2 id="nextTitle"></h2>
+      <p id="stale" class="warning" hidden></p>
+      <button id="deal" class="action">Deal my 7 cards</button>
+      <div id="hand" class="hand" aria-live="polite"></div>
+      <div id="dealInfo" hidden>
+        <p id="comboInfo"></p>
+        <h3>Which methods picked each number</h3>
+        <ul id="reasons"></ul>
+      </div>
+    </section>
+
+    <section id="replay" hidden>
+      <h2>Step through past draws</h2>
+      <p>Each press predicts the next draw from earlier draws only, then shows what was really drawn.</p>
+      <button id="step" class="action">Reveal next draw</button>
+      <button id="restart">Start again</button>
+      <div id="replayOut"></div>
+    </section>
+
+    <section id="patterns" hidden>
+      <h2>Patterns in past winning lines</h2>
+      <p>Every 7-number line has a position from 1 to 133,784,560 in sorted order.</p>
+      <h3>Position of each winning line</h3>
+      <div id="positionChart" class="chart"></div>
+      <h3>How often each number was drawn</h3>
+      <div id="frequencyChart" class="chart"></div>
+      <h3>Is it more than chance?</h3>
+      <table id="testTable"></table>
+      <p class="small">With five tests, one will sometimes look unusual by luck alone.</p>
+      <p id="closest"></p>
+      <details>
+        <summary>All draws with position and jump</summary>
+        <div class="scroll"><table id="positionTable"></table></div>
+      </details>
+    </section>
+
+    <section id="check" hidden>
+      <h2>Check a line</h2>
+      <label>Draw <select id="checkDate"></select></label>
+      <label>Your line <input id="checkLine" inputmode="numeric" placeholder="7 numbers, for example 3 9 14 22 31 40 51"></label>
+      <button id="runCheck" class="action">Check</button>
+      <div id="checkOut" aria-live="polite"></div>
+    </section>
+
+    <section id="score" hidden>
+      <h2>Engine against random picks</h2>
+      <div id="scoreOut"></div>
+      <h3>Method weights now</h3>
+      <p class="small">1 is average. A higher weight means the method matched more often lately, which can be luck.</p>
+      <table id="weightTable"></table>
+    </section>
+  </main>
+
+  <footer>
+    <p>Draw data from April 14, 2026. Automatic updates: <a href="https://lottizen.com/">Data by Lottizen</a>.
+      Always confirm results with your lottery operator.</p>
+  </footer>
+
+  <div id="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

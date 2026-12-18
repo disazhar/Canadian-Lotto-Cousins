@@ -1,0 +1,20 @@
+# Seven Card Draw
+
+One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
+
+**For fun only.** Draws are random. Nothing here predicts them or changes the 1 in 133,784,560 chance of matching all 7.
+
+## Publish on GitHub Pages
+1. Create a GitHub repository and push this folder to its `main` branch.
+2. In the repository: **Settings > Pages > Source: GitHub Actions**.
+3. Open **Actions > Update results and deploy > Run workflow**. The page address appears on the finished run.
+
+## Add a result
+**Actions > Update results and deploy > Run workflow**: enter the date, the 7 numbers and the bonus. MaxMillions and MAXPLUS boxes take several lines, 7 numbers each, separated by `;`. To add those later, enter just the date and the lines.
+
+## Automatic results (optional)
+Subscribe to the [Lottizen API](https://lottizen.com/api) on RapidAPI (free plan) and save the key as the repository secret `RAPIDAPI_KEY`. This has not been run against the live API yet; check the first run. If RapidAPI shows a different host or base URL, set the variables `RAPIDAPI_HOST` / `LOTTIZEN_API_URL`.
+
+## Run locally
+    node scripts/serve.mjs     # http://127.0.0.1:8080
+    node --test

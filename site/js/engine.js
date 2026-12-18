@@ -1,0 +1,108 @@
+import { POOL, PICK } from './combinations.js';
+import { STRATEGIES, seeded } from './strategies.js';
+
+export const CHANCE_HITS = (PICK * PICK) / POOL; // about 0.94
+const LEARNING_RATE = 0.15;
+const MIN_WEIGHT = 0.1;
+
+function normalise(raw) {
+  const min = Math.min(...raw);
+  const span = Math.max(...raw) - min;
+  return raw.map((v) => (span ? (v - min) / span : 0));
+}
+
+function topNumbers(scores, seed) {
+  const next = seeded(seed);
+  return scores
+    .map((value, i) => ({ n: i + 1, value, tie: next() }))
+    .sort((a, b) => b.value - a.value || a.tie - b.tie)
+    .slice(0, PICK)
+    .map((x) => x.n)
+    .sort((a, b) => a - b);
+}
+
+export function matches(line, numbers) {
+  return line.filter((n) => numbers.includes(n));
+}
+
+function evaluate(history, date, weights) {
+  const each = STRATEGIES.map((s) => {
+    const scores = normalise(s.run(history, date));
+    return { id: s.id, scores, picks: topNumbers(scores, `${s.id}:${date}`) };
+  });
+  const total = scores52(each, weights);
+  const line = topNumbers(total, `line:${date}`);
+  const reasons = Object.fromEntries(
+    line.map((n) => [n, each.filter((e) => e.picks.includes(n)).map((e) => e.id)]),
+  );
+  return { line, reasons, each };
+}
+
+function scores52(each, weights) {
+  return Array.from({ length: POOL }, (_, i) => each.reduce((sum, e) => sum + weights[e.id] * e.scores[i], 0));
+}
+
+function learn(weights, each, numbers) {
+  const next = {};
+  for (const e of each) {
+    const hits = matches(e.picks, numbers).length;
+    next[e.id] = weights[e.id] * Math.exp(LEARNING_RATE * (hits - CHANCE_HITS));
+  }
+  const average = Object.values(next).reduce((a, b) => a + b, 0) / each.length;
+  for (const id in next) next[id] = Math.max(MIN_WEIGHT, next[id] / average);
+  return next;
+}
+
+export function baselineLine(date) {
+  return topNumbers(Array(POOL).fill(0), `baseline:${date}`);
+}
+
+// Walks the draws oldest first; every step is predicted from earlier draws only.
+export function replay(draws) {
+  const sorted = [...draws].sort((a, b) => a.date.localeCompare(b.date));
+  let weights = Object.fromEntries(STRATEGIES.map((s) => [s.id, 1]));
+  const steps = sorted.map((draw, i) => {
+    const { line, reasons, each } = evaluate(sorted.slice(0, i), draw.date, weights);
+    const before = weights;
+    weights = learn(weights, each, draw.numbers);
+    return {
+      draw,
+      line,
+      reasons,
+      matched: matches(line, draw.numbers),
+      baseline: matches(baselineLine(draw.date), draw.numbers),
+      before,
+      after: weights,
+    };
+  });
+  return { steps, weights };
+}
+
+export function predict(draws, date) {
+  const earlier = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
+  const { weights } = replay(earlier);
+  const { line, reasons } = evaluate(earlier, date, weights);
+  return { date, line, reasons, weights, usedDraws: earlier.length };
+}
+
+const addDays = (date, days) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+export const isDrawDay = (date) => [2, 5].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+
+export function torontoToday(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(now);
+}
+
+// The next Tuesday or Friday to play, and past draw dates with no result yet.
+export function upcoming(draws, today) {
+  const known = new Set(draws.map((d) => d.date));
+  const sorted = [...known].sort();
+  const missing = [];
+  for (let day = sorted[0] ?? today; day < today; day = addDays(day, 1)) {
+    if (isDrawDay(day) && !known.has(day)) missing.push(day);
+  }
+  let date = today;
+  while (!isDrawDay(date) || known.has(date)) date = addDays(date, 1);
+  return { date, missing };
+}

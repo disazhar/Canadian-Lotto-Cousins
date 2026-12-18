@@ -1,0 +1,10 @@
+{
+  "name": "lotto-max-generator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs",
+    "update": "node scripts/update-draws.mjs"
+  }
+}

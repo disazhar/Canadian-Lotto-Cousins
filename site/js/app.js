@@ -1,0 +1,295 @@
+import { POOL, TOTAL, rank } from './combinations.js';
+import { STRATEGIES } from './strategies.js';
+import { CHANCE_HITS, matches, predict, replay, torontoToday, upcoming } from './engine.js';
+import { closest, frequencies, positions, tests } from './analysis.js';
+
+const $ = (id) => document.getElementById(id);
+const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
+const fmt = (n) => n.toLocaleString('en-CA');
+const longDate = (d) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function card(n, index, hit) {
+  const suit = Math.floor((n - 1) / 13);
+  const rankName = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][(n - 1) % 13];
+  const node = el('div', undefined, `card${suit === 1 || suit === 2 ? ' red' : ''}${hit ? ' hit' : ''}`);
+  node.style.animationDelay = `${index * 0.08}s`;
+  node.append(el('b', String(n)), el('span', `${rankName}${'♠♥♦♣'[suit]}`));
+  return node;
+}
+
+function hand(numbers, winning = [], compact = false) {
+  const node = el('div', undefined, `hand${compact ? ' compact' : ''}`);
+  node.append(...numbers.map((n, i) => card(n, i, winning.includes(n))));
+  return node;
+}
+
+function row(cells, tag = 'td') {
+  const tr = el('tr');
+  tr.append(...cells.map((c) => el(tag, String(c))));
+  return tr;
+}
+
+function setupGenerate(draws) {
+  const { date, missing } = upcoming(draws, torontoToday());
+  $('nextTitle').textContent = `Next draw: ${longDate(date)}`;
+  if (missing.length) {
+    $('stale').hidden = false;
+    $('stale').textContent = `Results are missing for ${missing.join(', ')}. The line may change once they are added.`;
+  }
+  $('deal').onclick = () => {
+    const result = predict(draws, date);
+    $('hand').replaceChildren(...result.line.map((n, i) => card(n, i)));
+    $('comboInfo').textContent =
+      `This line is combination #${fmt(rank(result.line))} of ${fmt(TOTAL)}. Learned from ${result.usedDraws} draws.`;
+    $('reasons').replaceChildren(
+      ...result.line.map((n) => {
+        const why = result.reasons[n].map((id) => labels[id]).join(', ');
+        return el('li', `${n}: ${why || 'combined score across methods'}`);
+      }),
+    );
+    $('dealInfo').hidden = false;
+  };
+}
+
+function setupReplay(steps) {
+  let index = 0;
+  let total = 0;
+  const show = () => {
+    const step = steps[index++];
+    total += step.matched.length;
+    const moves = STRATEGIES.map((s) => ({ label: s.label, change: step.after[s.id] - step.before[s.id] }))
+      .sort((a, b) => b.change - a.change);
+    const up = moves.slice(0, 3).filter((m) => m.change > 0).map((m) => m.label).join(', ');
+    const down = moves.slice(-3).filter((m) => m.change < 0).map((m) => m.label).join(', ');
+    $('replayOut').replaceChildren(
+      el('h3', `Draw ${index} of ${steps.length}: ${longDate(step.draw.date)}`),
+      el('p', 'Engine line'),
+      hand(step.line, step.draw.numbers, true),
+      el('p', `Winning numbers (bonus ${step.draw.bonus})`),
+      hand(step.draw.numbers, step.line, true),
+      el('p', `Matched ${step.matched.length} of 7. Average so far: ${(total / index).toFixed(2)} (chance is ${CHANCE_HITS.toFixed(2)}).`),
+      el('p', `Winning combination #${fmt(rank(step.draw.numbers))}.`),
+      el('p', `Weight went up: ${up || 'none'}. Went down: ${down || 'none'}.`, 'small'),
+    );
+    $('step').disabled = index >= steps.length;
+  };
+  $('step').onclick = show;
+  $('restart').onclick = () => {
+    index = 0;
+    total = 0;
+    $('replayOut').replaceChildren();
+    $('step').disabled = !steps.length;
+  };
+  $('step').disabled = !steps.length;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(tag, attributes, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function tip(node, text) {
+  const box = $('tooltip');
+  node.addEventListener('pointermove', (e) => {
+    box.textContent = text;
+    box.hidden = false;
+    box.style.left = `${Math.min(e.clientX + 12, window.innerWidth - box.offsetWidth - 8)}px`;
+    box.style.top = `${e.clientY + 12}px`;
+  });
+  node.addEventListener('pointerleave', () => (box.hidden = true));
+}
+
+// One-series chart on a single y axis; `draw` adds the marks.
+function chart(label, max, tickLabel, draw) {
+  const size = { width: 720, height: 240, left: 48, right: 8, top: 8, bottom: 22 };
+  const root = svg('svg', { viewBox: `0 0 ${size.width} ${size.height}`, role: 'img', 'aria-label': label });
+  const y = (v) => size.top + (1 - v / max) * (size.height - size.top - size.bottom);
+  for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+    const v = max * fraction;
+    root.append(
+      svg('line', { x1: size.left, x2: size.width - size.right, y1: y(v), y2: y(v) }),
+      svg('text', { x: size.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, tickLabel(v)),
+    );
+  }
+  draw(root, y, size);
+  return root;
+}
+
+function positionChart(rows) {
+  return chart('Combination position of each winning line, oldest to newest', TOTAL, (v) => `${Math.round(v / 1e6)}M`, (root, y, size) => {
+    const step = (size.width - size.left - size.right) / rows.length;
+    rows.forEach((r, i) => {
+      const x = size.left + step * (i + 0.5);
+      const group = svg('g', {});
+      group.append(
+        svg('rect', { class: 'hit-area', x: x - step / 2, y: y(r.position) - 10, width: step, height: 20 }),
+        svg('circle', { class: 'mark', cx: x, cy: y(r.position), r: 4 }),
+      );
+      tip(group, `${r.date}: #${fmt(r.position)} (${r.numbers.join(' ')})`);
+      root.append(group);
+    });
+    root.append(
+      svg('text', { x: size.left, y: size.height - 4 }, rows[0].date),
+      svg('text', { x: size.width - size.right, y: size.height - 4, 'text-anchor': 'end' }, rows.at(-1).date),
+    );
+  });
+}
+
+function frequencyChart(counts) {
+  const max = Math.max(4, Math.ceil(Math.max(...counts) / 4) * 4);
+  return chart('Times each number from 1 to 52 was drawn', max, String, (root, y, size) => {
+    const step = (size.width - size.left - size.right) / POOL;
+    counts.forEach((count, i) => {
+      const x = size.left + step * i;
+      const height = y(0) - y(count);
+      const radius = Math.min(4, height);
+      const width = step - 2;
+      const group = svg('g', {});
+      group.append(
+        svg('rect', { class: 'hit-area', x, y: size.top, width: step, height: y(0) - size.top }),
+        svg('path', {
+          class: 'mark',
+          d: `M${x + 1},${y(0)}v${radius - height}q0,${-radius} ${radius},${-radius}h${width - 2 * radius}q${radius},0 ${radius},${radius}v${height - radius}z`,
+        }),
+      );
+      tip(group, `Number ${i + 1}: drawn ${count} times`);
+      root.append(group);
+      if (i === 0 || (i + 1) % 13 === 0) {
+        root.append(svg('text', { x: x + step / 2, y: size.height - 4, 'text-anchor': 'middle' }, String(i + 1)));
+      }
+    });
+  });
+}
+
+function setupPatterns(draws) {
+  if (!draws.length) return;
+  const rows = positions(draws);
+  $('positionChart').replaceChildren(positionChart(rows));
+  $('frequencyChart').replaceChildren(frequencyChart(frequencies(draws)));
+  $('testTable').replaceChildren(
+    row(['Question', 'Test', 'Answer'], 'th'),
+    ...tests(draws).map((t) =>
+      row([t.name, `${t.detail} p = ${t.p.toFixed(2)}`, t.unusual ? 'Unusual: worth watching' : 'No: looks like chance']),
+    ),
+  );
+  const near = closest(draws);
+  if (near) {
+    $('closest').textContent =
+      `Closest two winning lines so far: ${near.a.date} and ${near.b.date}, ${fmt(near.gap)} positions apart.`;
+  }
+  $('positionTable').replaceChildren(
+    row(['Date', 'Numbers', 'Position', 'Jump from previous'], 'th'),
+    ...[...rows].reverse().map((r) =>
+      row([r.date, r.numbers.join(' '), fmt(r.position), r.jump === null ? '' : fmt(r.jump)]),
+    ),
+  );
+}
+
+function setupCheck(draws, steps) {
+  if (!steps.length) return;
+  $('checkDate').replaceChildren(
+    ...[...steps].reverse().map((s) => new Option(s.draw.date, s.draw.date)),
+  );
+  let filled = '';
+  const engineLine = () => {
+    // Keep a line the visitor typed; only refresh one that was filled in for them.
+    if ($('checkLine').value === filled) {
+      filled = steps.find((s) => s.draw.date === $('checkDate').value).line.join(' ');
+      $('checkLine').value = filled;
+    }
+    $('checkOut').replaceChildren();
+  };
+  $('checkDate').onchange = engineLine;
+  engineLine();
+
+  $('runCheck').onclick = () => {
+    const line = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
+    if (line.length !== 7 || new Set(line).size !== 7 || line.some((n) => n < 1 || n > POOL)) {
+      $('checkOut').replaceChildren(el('p', 'Enter 7 different numbers from 1 to 52.', 'warning'));
+      return;
+    }
+    const draw = draws.find((d) => d.date === $('checkDate').value);
+    const main = matches(line, draw.numbers);
+    const out = [
+      el('h3', `Main draw: ${main.length} of 7${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
+      hand(line, draw.numbers, true),
+    ];
+    for (const [field, name] of [['maxmillions', 'MaxMillions'], ['maxplus', 'MAXPLUS']]) {
+      const lines = draw[field];
+      let text = `${name}: not entered for this draw.`;
+      if (lines?.length) {
+        const best = Math.max(...lines.map((l) => matches(line, l).length));
+        const wins = lines.filter((l) => matches(line, l).length === 7).length;
+        text = wins
+          ? `${name}: all 7 match ${wins} line(s)! Confirm with your lottery operator.`
+          : `${name}: no win. Best was ${best} of 7 across ${lines.length} lines (only 7 of 7 pays).`;
+      }
+      out.push(el('p', text));
+    }
+    $('checkOut').replaceChildren(...out);
+  };
+}
+
+function setupScore(steps, weights) {
+  const stat = (label, value) => {
+    const node = el('div', undefined, 'stat');
+    node.append(el('span', label), el('strong', value));
+    return node;
+  };
+  const summary = (name, counts) => {
+    const average = counts.reduce((a, b) => a + b, 0) / (counts.length || 1);
+    return [
+      stat(`${name}: average matches`, average.toFixed(2)),
+      stat(`${name}: best draw`, `${Math.max(0, ...counts)} of 7`),
+    ];
+  };
+  const engine = el('div', undefined, 'stats');
+  engine.append(...summary('Engine', steps.map((s) => s.matched.length)));
+  const random = el('div', undefined, 'stats');
+  random.append(...summary('Random', steps.map((s) => s.baseline.length)));
+  $('scoreOut').replaceChildren(
+    engine,
+    random,
+    el('p', `Over ${steps.length} draws. Pure chance averages ${CHANCE_HITS.toFixed(2)} matches.`),
+  );
+  $('weightTable').replaceChildren(
+    row(['Method', 'Weight'], 'th'),
+    ...[...STRATEGIES]
+      .sort((a, b) => weights[b.id] - weights[a.id])
+      .map((s) => row([s.label, weights[s.id].toFixed(2)])),
+  );
+}
+
+$('tabs').addEventListener('click', (event) => {
+  const tab = event.target.dataset.tab;
+  if (!tab) return;
+  for (const button of $('tabs').children) button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+  for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== tab;
+  $('tooltip').hidden = true;
+});
+
+try {
+  const response = await fetch('data/draws.json', { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const draws = await response.json();
+  const { steps, weights } = replay(draws);
+  setupGenerate(draws);
+  setupReplay(steps);
+  setupPatterns(draws);
+  setupCheck(draws, steps);
+  setupScore(steps, weights);
+  $('status').hidden = true;
+} catch (error) {
+  $('status').textContent = `Could not load results: ${error.message}`;
+}

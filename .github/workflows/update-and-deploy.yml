@@ -1,0 +1,90 @@
+name: Update results and deploy
+
+on:
+  schedule:
+    - cron: '0 12 * * 3,6' # Wednesday and Saturday, after each draw
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Draw date YYYY-MM-DD (leave empty to fetch automatically)'
+        type: string
+      numbers:
+        description: '7 winning numbers'
+        type: string
+      bonus:
+        description: 'Bonus number'
+        type: string
+      maxmillions:
+        description: 'MaxMillions lines, 7 numbers each, separated by ;'
+        type: string
+      maxplus:
+        description: 'MAXPLUS lines, 7 numbers each, separated by ;'
+        type: string
+      replace:
+        description: 'Correct an existing result'
+        type: boolean
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Add the result typed into the form
+        if: github.event_name == 'workflow_dispatch' && inputs.date != ''
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_NUMBERS: ${{ inputs.numbers }}
+          INPUT_BONUS: ${{ inputs.bonus }}
+          INPUT_MAXMILLIONS: ${{ inputs.maxmillions }}
+          INPUT_MAXPLUS: ${{ inputs.maxplus }}
+          INPUT_REPLACE: ${{ inputs.replace }}
+        run: node scripts/update-draws.mjs add
+      - name: Fetch new results
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.date == '')
+        env:
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          RAPIDAPI_HOST: ${{ vars.RAPIDAPI_HOST }}
+          LOTTIZEN_API_URL: ${{ vars.LOTTIZEN_API_URL }}
+        run: node scripts/update-draws.mjs fetch
+      - run: node --test
+      - name: Commit new results
+        run: |
+          git diff --quiet site/data/draws.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: add draw results" site/data/draws.json
+          git pull --rebase
+          git push
+
+  deploy:
+    needs: update
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
