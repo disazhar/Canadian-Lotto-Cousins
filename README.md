@@ -1,4 +1,4 @@
-# Canadian Lotto Cousins: Seven Card Draw
+# Lotto Max Cousins
 
 One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
 
@@ -14,8 +14,10 @@ The **Rule finder** tab shows six lines (the blended engine and five draw-to-dra
 ## Add a result
 **Actions > Update results and deploy > Run workflow**: enter the date, the 7 numbers and the bonus. MaxMillions and MAXPLUS boxes take several lines, 7 numbers each, separated by `;`. To add those later, enter just the date and the lines.
 
-## Automatic results (optional)
-Subscribe to the [Lottizen API](https://lottizen.com/api) on RapidAPI (free plan) and save the key as the repository secret `RAPIDAPI_KEY`. This has not been run against the live API yet; check the first run. If RapidAPI shows a different host or base URL, set the variables `RAPIDAPI_HOST` / `LOTTIZEN_API_URL`.
+## Automatic results
+The workflow collects results after each draw from Lottery Explorer; no key is needed. The page's **Update results** button loads the newest saved result. MaxMillions and MAXPLUS lines are still entered by hand.
+
+Optional: set the secret `RAPIDAPI_KEY` to use the [Lottizen API](https://lottizen.com/api) instead (not yet tried against the live API).
 
 ## Run locally
     node scripts/serve.mjs     # http://127.0.0.1:8080

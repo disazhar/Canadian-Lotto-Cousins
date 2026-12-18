@@ -38,18 +38,45 @@ function row(cells, tag = 'td') {
   return tr;
 }
 
+// Shared by Generate and Rule finder; ranking is slow enough to do only once per data set.
+let comparison = null;
+function compareFor(draws) {
+  comparison ??= compare(draws, upcoming(draws, torontoToday()).date);
+  return comparison;
+}
+
+const note = (l) =>
+  l.detail
+    ? `Now: ${l.detail}. Whichever rule held this rank at each past draw averaged ${l.average.toFixed(2)} matches.`
+    : `Averaged ${l.average.toFixed(2)} matches on past draws.`;
+
+// The shown lines, the highlighted one first.
+function pickBoxes({ logics, top }) {
+  return [top, ...logics.filter((l) => l.shown && l !== top)].map((l) =>
+    lineBox(l === top ? `★ Best pick: ${l.name}` : l.name, note(l), l.line, [], l === top),
+  );
+}
+
 function setupGenerate(draws) {
   const { date, missing } = upcoming(draws, torontoToday());
   $('nextTitle').textContent = `Next draw: ${longDate(date)}`;
-  if (missing.length) {
-    $('stale').hidden = false;
-    $('stale').textContent = `Results are missing for ${missing.join(', ')}. The line may change once they are added.`;
-  }
-  $('deal').onclick = () => {
+  $('stale').hidden = !missing.length;
+  $('stale').textContent = `Results are missing for ${missing.join(', ')}. The lines may change once they are added.`;
+  $('picks').replaceChildren();
+  $('dealInfo').hidden = true;
+  const show = () => {
     const result = predict(draws, date);
-    $('hand').replaceChildren(...result.line.map((n, i) => card(n, i)));
+    const found = compareFor(draws);
+    if (found.scoredDraws) {
+      $('picks').replaceChildren(
+        el('p', 'Every line has the same chance of winning. The best pick is the one whose logic has done best so far.', 'small'),
+        ...pickBoxes(found),
+      );
+    } else {
+      $('picks').replaceChildren(lineBox('Blended engine', 'More results are needed before rules can be ranked.', result.line));
+    }
     $('comboInfo').textContent =
-      `This line is combination #${fmt(rank(result.line))} of ${fmt(TOTAL)}. Learned from ${result.usedDraws} draws.`;
+      `Combination #${fmt(rank(result.line))} of ${fmt(TOTAL)}. Learned from ${result.usedDraws} draws.`;
     $('reasons').replaceChildren(
       ...result.line.map((n) => {
         const why = result.reasons[n].map((id) => labels[id]).join(', ');
@@ -58,6 +85,25 @@ function setupGenerate(draws) {
     );
     $('dealInfo').hidden = false;
   };
+  $('deal').onclick = () => {
+    $('picks').replaceChildren(el('p', 'Working…'));
+    setTimeout(() => {
+      try {
+        show();
+      } catch (error) {
+        $('picks').replaceChildren(el('p', `Could not generate: ${error.message}`, 'warning'));
+      }
+    }, 30);
+  };
+}
+
+function showLatest(draws) {
+  const last = [...draws].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  if (!last) return;
+  $('latest').replaceChildren(
+    el('strong', `Latest result: ${longDate(last.date)} (bonus ${last.bonus})`),
+    hand(last.numbers, [], true),
+  );
 }
 
 function setupReplay(steps) {
@@ -90,6 +136,7 @@ function setupReplay(steps) {
     $('step').disabled = !steps.length;
   };
   $('step').disabled = !steps.length;
+  $('replayOut').replaceChildren();
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -199,6 +246,7 @@ function setupPatterns(draws) {
 
 function setupCheck(draws, steps) {
   if (!steps.length) return;
+  $('checkLine').value = '';
   $('checkDate').replaceChildren(
     ...[...steps].reverse().map((s) => new Option(s.draw.date, s.draw.date)),
   );
@@ -280,22 +328,15 @@ function lineBox(title, note, numbers, winning = [], top = false) {
 
 function renderRules(draws) {
   const { date } = upcoming(draws, torontoToday());
-  const { logics, top, scoredDraws } = compare(draws, date);
+  const found = compareFor(draws);
+  const { logics, scoredDraws } = found;
   if (!scoredDraws) {
     $('ruleLines').textContent = 'More past results are needed before rules can be ranked.';
     return;
   }
   const shown = logics.filter((l) => l.shown);
   $('rulesTitle').textContent = `Rule finder: ${longDate(date)}`;
-  const note = (l) =>
-    l.detail
-      ? `Now: ${l.detail}. Whichever rule held this rank at each past draw averaged ${l.average.toFixed(2)} matches.`
-      : `Averaged ${l.average.toFixed(2)} matches on past draws.`;
-  $('ruleLines').replaceChildren(
-    ...[top, ...shown.filter((l) => l !== top)].map((l) =>
-      lineBox(l === top ? `★ Top pick: ${l.name}` : l.name, note(l), l.line, [], l === top),
-    ),
-  );
+  $('ruleLines').replaceChildren(...pickBoxes(found));
   $('ruleWindow').textContent =
     `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${CHANCE_HITS.toFixed(2)}. ` +
     'Rule 1 means whichever rule ranked first at the time.';
@@ -324,23 +365,80 @@ function renderRules(draws) {
   showPast();
 }
 
+// Ranking thousands of rules takes a moment, so it waits until the tab is opened.
+let current = null;
 let rulesDrawn = false;
-function setupRules(draws) {
-  // Ranking thousands of rules takes a moment, so it waits until the tab is opened.
-  const open = () => {
-    if (rulesDrawn) return;
-    rulesDrawn = true;
-    setTimeout(() => {
-      try {
-        renderRules(draws);
-      } catch (error) {
-        $('ruleLines').textContent = `Could not rank the rules: ${error.message}`;
-      }
-    }, 30);
-  };
-  $('tabs').querySelector('[data-tab="rules"]').addEventListener('click', open);
-  if (!$('rules').hidden) open();
+function openRules() {
+  if (rulesDrawn || !current) return;
+  rulesDrawn = true;
+  $('ruleLines').textContent = 'Working…';
+  setTimeout(() => {
+    try {
+      renderRules(current);
+    } catch (error) {
+      $('ruleLines').textContent = `Could not rank the rules: ${error.message}`;
+    }
+  }, 30);
 }
+
+function render(draws) {
+  current = draws;
+  comparison = null;
+  rulesDrawn = false;
+  const { steps, weights } = replay(draws);
+  showLatest(draws);
+  setupGenerate(draws);
+  setupReplay(steps);
+  setupPatterns(draws);
+  setupCheck(draws, steps);
+  setupScore(steps, weights);
+  if (!$('rules').hidden) openRules();
+}
+
+// The repository copy changes as soon as a result is saved, before the site is republished.
+const SOURCES = [
+  'data/draws.json',
+  'https://raw.githubusercontent.com/disazhar/Canadian-Lotto-Cousins/main/site/data/draws.json',
+];
+
+async function loadDraws() {
+  const lists = await Promise.allSettled(
+    SOURCES.map(async (url) => {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }),
+  );
+  const good = lists.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (!good.length) throw lists[0].reason;
+  const latest = (list) => list.at(-1)?.date ?? '';
+  return good.reduce((a, b) => (latest(b) > latest(a) || (latest(b) === latest(a) && b.length > a.length) ? b : a));
+}
+
+$('update').onclick = async () => {
+  $('update').disabled = true;
+  $('updateInfo').textContent = 'Checking…';
+  try {
+    const draws = await loadDraws();
+    const known = new Set((current ?? []).map((d) => d.date));
+    const added = draws.filter((d) => !known.has(d.date)).map((d) => d.date);
+    if (JSON.stringify(draws) !== JSON.stringify(current)) render(draws);
+    if (added.length) {
+      $('updateInfo').textContent = `New result added: ${added.join(', ')}. Every tab is updated.`;
+    } else {
+      const link = el('a', 'run the results check on GitHub');
+      link.href = 'https://github.com/disazhar/Canadian-Lotto-Cousins/actions/workflows/update-and-deploy.yml';
+      $('updateInfo').replaceChildren(
+        'No newer result yet. They are collected automatically after each draw. If one is late, the page owner can ',
+        link,
+        ' (leave the boxes empty).',
+      );
+    }
+  } catch (error) {
+    $('updateInfo').textContent = `Could not check: ${error.message}`;
+  }
+  $('update').disabled = false;
+};
 
 $('tabs').addEventListener('click', (event) => {
   const tab = event.target.dataset.tab;
@@ -348,19 +446,11 @@ $('tabs').addEventListener('click', (event) => {
   for (const button of $('tabs').children) button.setAttribute('aria-selected', String(button.dataset.tab === tab));
   for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== tab;
   $('tooltip').hidden = true;
+  if (tab === 'rules') openRules();
 });
 
 try {
-  const response = await fetch('data/draws.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const draws = await response.json();
-  const { steps, weights } = replay(draws);
-  setupGenerate(draws);
-  setupRules(draws);
-  setupReplay(steps);
-  setupPatterns(draws);
-  setupCheck(draws, steps);
-  setupScore(steps, weights);
+  render(await loadDraws());
   $('status').hidden = true;
 } catch (error) {
   $('status').textContent = `Could not load results: ${error.message}`;

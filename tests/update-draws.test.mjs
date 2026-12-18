@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { merge, parseLines } from '../scripts/update-draws.mjs';
+import { merge, parseLines, parseResultsPage } from '../scripts/update-draws.mjs';
 
 const draw = { date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 };
 
@@ -50,4 +50,11 @@ test('rejects future dates and keeps earlier batches of extra lines', () => {
   assert.equal(merge(second, [{ date: draw.date, maxplus: [] }])[0].maxplus.length, 2);
   const replaced = merge(second, [{ date: draw.date, maxplus: [[8, 9, 10, 11, 12, 13, 14]] }], { replace: true });
   assert.equal(replaced[0].maxplus.length, 1);
+});
+
+test('reads rows from the results page and skips incomplete ones', () => {
+  const cell = (n) => `<div class="x">${n}</div>`;
+  const row = (date, values) => `<tr><td>${values.map(cell).join('')}</td><td><a href="/en/lottomax/${date}/">View</a></td></tr>`;
+  const html = `<table>${row('2026-12-15', ['14', '33', '34', '35', '38', '47', '50', '07'])}${row('2026-12-11', ['11', '14'])}</table>`;
+  assert.deepEqual(parseResultsPage(html), [{ date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 }]);
 });

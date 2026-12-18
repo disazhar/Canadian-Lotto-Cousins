@@ -74,12 +74,29 @@ export function format(draws) {
   return `[\n${draws.map((d) => `  ${JSON.stringify(d)}`).join(',\n')}\n]\n`;
 }
 
+const RESULTS_PAGE = 'https://lotteryexplorer.com/en/lottomax/winning-numbers/';
+
+// Reads the results table: each row links to its date and holds 7 numbers then the bonus.
+export function parseResultsPage(html) {
+  return html.split('<tr').flatMap((row) => {
+    const date = row.match(/href="\/en\/lottomax\/(\d{4}-\d{2}-\d{2})\/"/)?.[1];
+    const values = [...row.matchAll(/>(\d{1,2})<\/div>/g)].map((m) => Number(m[1]));
+    return date && values.length === PICK + 1 ? [{ date, numbers: values.slice(0, PICK), bonus: values[PICK] }] : [];
+  });
+}
+
+async function fetchFromPage() {
+  const response = await fetch(RESULTS_PAGE, { headers: { 'User-Agent': 'lotto-results-bot' } });
+  if (!response.ok) throw new Error(`Results page returned ${response.status}.`);
+  const found = parseResultsPage(await response.text());
+  if (!found.length) throw new Error('No results found on the page; its layout may have changed.');
+  return found;
+}
+
+// Uses the Lottizen API when a key is set, otherwise the public results page.
 async function fetchDraws(from) {
   const key = process.env.RAPIDAPI_KEY;
-  if (!key) {
-    console.log('RAPIDAPI_KEY is not set; skipping automatic fetch.');
-    return [];
-  }
+  if (!key) return fetchFromPage();
   const base = process.env.LOTTIZEN_API_URL || 'https://lottizen.com/api/v1';
   const headers = { 'X-RapidAPI-Key': key };
   if (process.env.RAPIDAPI_HOST) headers['X-RapidAPI-Host'] = process.env.RAPIDAPI_HOST;

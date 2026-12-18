@@ -9,7 +9,7 @@
 `{ date, numbers[7], bonus, maxmillions?: [[7]], maxplus?: [[7]] }`, sorted by date. Validation lives in `scripts/update-draws.mjs`.
 
 ## External systems
-- Lottizen: scraping is forbidden by its terms. Use the RapidAPI-based API only, and show "Data by Lottizen".
+- Results: read from Lottery Explorer (robots.txt allows the page; terms say nothing on automated access). Lottizen forbids scraping: API only, with "Data by Lottizen".
 - No source found that serves MaxMillions / MAXPLUS lines to scripts; they are pasted in manually.
 
 ## Never

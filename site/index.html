@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Seven Card Draw: Lotto Max generator</title>
-  <link rel="icon" href="data:,">
+  <title>Lotto Max Cousins: number picks</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header>
-    <h1>Seven Card Draw</h1>
-    <p>One line for each Tuesday and Friday Lotto Max draw.</p>
+    <img class="logo" src="icon.svg" alt="" width="64" height="64">
+    <h1>Lotto Max Cousins</h1>
+    <p>Our picks for every Tuesday and Friday Lotto Max draw. An unofficial fan page, not connected with any lottery operator.</p>
     <p class="notice">For fun only. Lotto Max draws are random: nothing here can predict them or improve the
       1 in 133,784,560 chance of matching all 7. Play only what you can afford to lose.</p>
   </header>
@@ -27,14 +28,20 @@
   <main>
     <p id="status" role="status">Loading results…</p>
 
+    <div class="latest">
+      <div id="latest" aria-live="polite"></div>
+      <button id="update">Update results</button>
+      <p id="updateInfo" class="small" role="status"></p>
+    </div>
+
     <section id="generate">
       <h2 id="nextTitle"></h2>
       <p id="stale" class="warning" hidden></p>
-      <button id="deal" class="action">Deal my 7 cards</button>
-      <div id="hand" class="hand" aria-live="polite"></div>
+      <button id="deal" class="action">Generate my numbers</button>
+      <div id="picks" aria-live="polite"></div>
       <div id="dealInfo" hidden>
+        <h3>About the blended engine line</h3>
         <p id="comboInfo"></p>
-        <h3>Which methods picked each number</h3>
         <ul id="reasons"></ul>
       </div>
     </section>
@@ -96,8 +103,8 @@
   </main>
 
   <footer>
-    <p>Draw data from April 14, 2026. Automatic updates: <a href="https://lottizen.com/">Data by Lottizen</a>.
-      Always confirm results with your lottery operator.</p>
+    <p>Draw data from April 14, 2026. Results from <a href="https://lotteryexplorer.com/en/lottomax/winning-numbers/">Lottery Explorer</a>
+      and <a href="https://lottizen.com/">Data by Lottizen</a>, both unofficial. Always confirm with your lottery operator.</p>
   </footer>
 
   <div id="tooltip" role="tooltip" hidden></div>

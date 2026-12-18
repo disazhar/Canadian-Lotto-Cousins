@@ -20,4 +20,4 @@ See `AI_BRAIN.md`.
 Phase 1 - first build. Not yet published.
 
 ## Known gaps
-- Automatic fetch needs a `RAPIDAPI_KEY` and is untested against the live API.
+- Automatic fetch depends on the layout of one third-party page.

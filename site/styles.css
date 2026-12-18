@@ -57,4 +57,9 @@ input { width: 100%; display: block; }
 .line-box .small { display: block; }
 .line-box .hand { margin: .5rem 0 .25rem; }
 .line-box.top { border: 3px solid var(--gold); background: #fff8e3; }
+.logo { display: block; margin: 0 auto .25rem; }
+.latest { border-bottom: 1px solid var(--grid); margin-bottom: 1rem; }
+.latest .hand { margin: .5rem 0; }
+.latest a { color: var(--series); }
+#picks { margin-top: 1rem; }
 [hidden] { display: none !important; }
