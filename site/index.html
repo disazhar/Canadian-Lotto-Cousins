@@ -17,6 +17,7 @@
 
   <nav id="tabs">
     <button data-tab="generate" aria-selected="true">Generate</button>
+    <button data-tab="rules">Rule finder</button>
     <button data-tab="replay">Replay</button>
     <button data-tab="patterns">Patterns</button>
     <button data-tab="check">Check</button>
@@ -36,6 +37,20 @@
         <h3>Which methods picked each number</h3>
         <ul id="reasons"></ul>
       </div>
+    </section>
+
+    <section id="rules" hidden>
+      <h2 id="rulesTitle">Rule finder</h2>
+      <p>Six lines for the next draw: the blended engine and the five "earlier draw → next draw" rules that fitted
+        past results best. Every line has the same chance of winning. The highlight marks the one whose logic has the
+        best record so far, which can be luck.</p>
+      <div id="ruleLines">Working…</div>
+      <h3>Which logic has been working?</h3>
+      <p id="ruleWindow" class="small"></p>
+      <div class="scroll"><table id="logicTable"></table></div>
+      <h3>Check a past draw</h3>
+      <label>Draw <select id="ruleDate"></select></label>
+      <div id="rulePast"></div>
     </section>
 
     <section id="replay" hidden>

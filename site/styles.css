@@ -40,6 +40,7 @@ h2 { margin-top: 0; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--grid); vertical-align: top; }
 .scroll { overflow-x: auto; }
+#logicTable td { white-space: nowrap; }
 label { display: block; margin-bottom: .75rem; }
 input, select { font: inherit; padding: .4rem; border: 1px solid #c9c8c3; border-radius: 6px; }
 input { width: 100%; display: block; }
@@ -52,4 +53,8 @@ input { width: 100%; display: block; }
 .stat { flex: 1 1 10rem; border: 1px solid var(--grid); border-radius: 8px; padding: .6rem .8rem; }
 .stat strong { display: block; font-size: 1.8rem; }
 #tooltip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: .3rem .55rem; border-radius: 6px; font-size: .8rem; max-width: 16rem; z-index: 10; }
+.line-box { border: 1px solid var(--grid); border-radius: 8px; padding: .5rem .75rem; margin-bottom: .6rem; }
+.line-box .small { display: block; }
+.line-box .hand { margin: .5rem 0 .25rem; }
+.line-box.top { border: 3px solid var(--gold); background: #fff8e3; }
 [hidden] { display: none !important; }

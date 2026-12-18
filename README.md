@@ -4,6 +4,8 @@ One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
 
 **For fun only.** Draws are random. Nothing here predicts them or changes the 1 in 133,784,560 chance of matching all 7.
 
+The **Rule finder** tab shows six lines (the blended engine and five draw-to-draw rules), highlights the one with the best past record, and lists how every logic has done on earlier draws.
+
 ## Publish on GitHub Pages
 1. Create a GitHub repository and push this folder to its `main` branch.
 2. In the repository: **Settings > Pages > Source: GitHub Actions**.

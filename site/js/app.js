@@ -2,6 +2,7 @@ import { POOL, TOTAL, rank } from './combinations.js';
 import { STRATEGIES } from './strategies.js';
 import { CHANCE_HITS, matches, predict, replay, torontoToday, upcoming } from './engine.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
+import { compare } from './compare.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -271,6 +272,76 @@ function setupScore(steps, weights) {
   );
 }
 
+function lineBox(title, note, numbers, winning = [], top = false) {
+  const box = el('div', undefined, `line-box${top ? ' top' : ''}`);
+  box.append(el('strong', title), el('span', note, 'small'), hand(numbers, winning, true));
+  return box;
+}
+
+function renderRules(draws) {
+  const { date } = upcoming(draws, torontoToday());
+  const { logics, top, scoredDraws } = compare(draws, date);
+  if (!scoredDraws) {
+    $('ruleLines').textContent = 'More past results are needed before rules can be ranked.';
+    return;
+  }
+  const shown = logics.filter((l) => l.shown);
+  $('rulesTitle').textContent = `Rule finder: ${longDate(date)}`;
+  const note = (l) =>
+    l.detail
+      ? `Now: ${l.detail}. Whichever rule held this rank at each past draw averaged ${l.average.toFixed(2)} matches.`
+      : `Averaged ${l.average.toFixed(2)} matches on past draws.`;
+  $('ruleLines').replaceChildren(
+    ...[top, ...shown.filter((l) => l !== top)].map((l) =>
+      lineBox(l === top ? `★ Top pick: ${l.name}` : l.name, note(l), l.line, [], l === top),
+    ),
+  );
+  $('ruleWindow').textContent =
+    `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${CHANCE_HITS.toFixed(2)}. ` +
+    'Rule 1 means whichever rule ranked first at the time.';
+  $('logicTable').replaceChildren(
+    row(['Logic', 'Average', 'Last 10', 'Best', 'Next line'], 'th'),
+    ...[...logics]
+      .sort((a, b) => b.average - a.average)
+      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of 7`, l.line.join(' ')])),
+  );
+
+  const past = shown[0].history.map((h) => h.draw).reverse();
+  $('ruleDate').replaceChildren(...past.map((d) => new Option(d.date, d.date)));
+  const showPast = () => {
+    const chosen = $('ruleDate').value;
+    const draw = past.find((d) => d.date === chosen);
+    $('rulePast').replaceChildren(
+      lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
+      ...shown.map((l) => {
+        const then = l.history.find((h) => h.draw.date === chosen);
+        const count = matches(then.line, draw.numbers).length;
+        return lineBox(l.name, `${then.detail ? `${then.detail}. ` : ''}Matched ${count} of 7.`, then.line, draw.numbers);
+      }),
+    );
+  };
+  $('ruleDate').onchange = showPast;
+  showPast();
+}
+
+let rulesDrawn = false;
+function setupRules(draws) {
+  // Ranking thousands of rules takes a moment, so it waits until the tab is opened.
+  const open = () => {
+    if (rulesDrawn) return;
+    rulesDrawn = true;
+    setTimeout(() => {
+      try {
+        renderRules(draws);
+      } catch (error) {
+        $('ruleLines').textContent = `Could not rank the rules: ${error.message}`;
+      }
+    }, 30);
+  };
+  $('tabs').querySelector('[data-tab="rules"]').addEventListener('click', open);
+  if (!$('rules').hidden) open();
+}
+
 $('tabs').addEventListener('click', (event) => {
   const tab = event.target.dataset.tab;
   if (!tab) return;
@@ -285,6 +356,7 @@ try {
   const draws = await response.json();
   const { steps, weights } = replay(draws);
   setupGenerate(draws);
+  setupRules(draws);
   setupReplay(steps);
   setupPatterns(draws);
   setupCheck(draws, steps);

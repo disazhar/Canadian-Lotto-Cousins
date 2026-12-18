@@ -32,10 +32,11 @@ function evaluate(history, date, weights) {
   });
   const total = scores52(each, weights);
   const line = topNumbers(total, `line:${date}`);
+  const picks = Object.fromEntries(each.map((e) => [e.id, e.picks]));
   const reasons = Object.fromEntries(
     line.map((n) => [n, each.filter((e) => e.picks.includes(n)).map((e) => e.id)]),
   );
-  return { line, reasons, each };
+  return { line, reasons, each, picks };
 }
 
 function scores52(each, weights) {
@@ -62,12 +63,13 @@ export function replay(draws) {
   const sorted = [...draws].sort((a, b) => a.date.localeCompare(b.date));
   let weights = Object.fromEntries(STRATEGIES.map((s) => [s.id, 1]));
   const steps = sorted.map((draw, i) => {
-    const { line, reasons, each } = evaluate(sorted.slice(0, i), draw.date, weights);
+    const { line, reasons, each, picks } = evaluate(sorted.slice(0, i), draw.date, weights);
     const before = weights;
     weights = learn(weights, each, draw.numbers);
     return {
       draw,
       line,
+      picks,
       reasons,
       matched: matches(line, draw.numbers),
       baseline: matches(baselineLine(draw.date), draw.numbers),
@@ -81,8 +83,8 @@ export function replay(draws) {
 export function predict(draws, date) {
   const earlier = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
   const { weights } = replay(earlier);
-  const { line, reasons } = evaluate(earlier, date, weights);
-  return { date, line, reasons, weights, usedDraws: earlier.length };
+  const { line, reasons, picks } = evaluate(earlier, date, weights);
+  return { date, line, picks, reasons, weights, usedDraws: earlier.length };
 }
 
 const addDays = (date, days) =>
