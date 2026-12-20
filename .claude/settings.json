@@ -40,17 +40,7 @@
         ]
       }
     ],
-    "PreToolUse": [],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"Session ending. If any task was completed this session, invoke /wrap-up skill now to write session digest and update memory.\"}}'"
-          }
-        ]
-      }
-    ]
+    "PreToolUse": []
   },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true,
