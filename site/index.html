@@ -45,6 +45,14 @@
       <div id="latest" aria-live="polite"></div>
       <button id="update" class="action">Update results</button>
       <p id="updateInfo" class="small" role="status"></p>
+      <details id="admin">
+        <summary>Admin: let this button fetch new results</summary>
+        <p class="small">Paste your GitHub token once. It is saved only in this browser.</p>
+        <label>GitHub token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="saveToken">Save</button>
+        <button id="forgetToken">Forget</button>
+        <p id="tokenInfo" class="small" role="status"></p>
+      </details>
       <h3>All results</h3>
       <div class="scroll"><table id="resultsTable"></table></div>
     </section>

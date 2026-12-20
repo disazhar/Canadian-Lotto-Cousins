@@ -3,6 +3,7 @@ import { STRATEGIES } from './strategies.js';
 import { CHANCE_HITS, matches, predict, replay, torontoToday, upcoming } from './engine.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
+import { runWorkflow } from './github.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -418,16 +419,54 @@ async function loadDraws() {
   return good.reduce((a, b) => (latest(b) > latest(a) || (latest(b) === latest(a) && b.length > a.length) ? b : a));
 }
 
+const TOKEN_KEY = 'luckyCousins.githubToken';
+// Browsers that block storage throw on any access; the page must still load.
+function stored(action, fallback = null) {
+  try {
+    return action(localStorage);
+  } catch {
+    return fallback;
+  }
+}
+const savedToken = () => stored((s) => s.getItem(TOKEN_KEY));
+const showTokenState = () => {
+  $('tokenInfo').textContent = savedToken()
+    ? 'A token is saved. Update results now fetches from the lottery results page.'
+    : 'No token saved on this device.';
+};
+$('saveToken').onclick = () => {
+  const value = $('token').value.trim();
+  if (value) stored((s) => s.setItem(TOKEN_KEY, value));
+  $('token').value = '';
+  showTokenState();
+};
+$('forgetToken').onclick = () => {
+  stored((s) => s.removeItem(TOKEN_KEY));
+  showTokenState();
+};
+showTokenState();
+
 $('update').onclick = async () => {
   $('update').disabled = true;
   $('updateInfo').textContent = 'Checking…';
   try {
+    const token = savedToken();
+    let failure = '';
+    if (token) {
+      $('updateInfo').textContent = 'Fetching new results. This takes about a minute…';
+      // Even if the run fails, reload: the result may already be saved.
+      await runWorkflow(token).catch((error) => (failure = error.message));
+    }
     const draws = await loadDraws();
     const known = new Set((current ?? []).map((d) => d.date));
     const added = draws.filter((d) => !known.has(d.date)).map((d) => d.date);
     if (JSON.stringify(draws) !== JSON.stringify(current)) render(draws);
     if (added.length) {
       $('updateInfo').textContent = `New result added: ${added.join(', ')}. Every tab is updated.`;
+    } else if (failure) {
+      $('updateInfo').textContent = `Could not fetch: ${failure}`;
+    } else if (token) {
+      $('updateInfo').textContent = 'Checked the results page just now: there is no newer result yet.';
     } else {
       const link = el('a', 'run the results check on GitHub');
       link.href = 'https://github.com/disazhar/Canadian-Lotto-Cousins/actions/workflows/update-and-deploy.yml';

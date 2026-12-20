@@ -3,7 +3,8 @@ name: Update results and deploy
 on:
   schedule:
     # Draws are Tuesday and Friday about 22:30 Toronto time (Wednesday and Saturday UTC).
-    - cron: '45 3,4,6,9,12,18 * * 3,6'
+    # Many attempts, because GitHub often runs scheduled jobs late or drops them.
+    - cron: '7,37 3-14 * * 3,6'
     - cron: '15 15 * * *' # daily catch-up
   push:
     branches: [main]
@@ -33,6 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -61,16 +64,24 @@ jobs:
         run: node scripts/update-draws.mjs fetch
       - run: node --test
       - name: Commit new results
+        id: commit
+        env:
+          MANUAL_DATE: ${{ inputs.date }}
         run: |
           git diff --quiet site/data/draws.json && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "data: add draw results" site/data/draws.json
-          git pull --rebase
+          # A clash means another run saved first. Only typed entries must report it.
+          git pull --rebase || { git rebase --abort; [ -z "$MANUAL_DATE" ] && exit 0; exit 1; }
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: update
+    # Frequent scheduled checks only republish when something new was found.
+    # The daily run republishes regardless, which recovers from a failed deploy.
+    if: github.event_name != 'schedule' || needs.update.outputs.changed == 'true' || github.event.schedule == '15 15 * * *'
     concurrency:
       group: pages
       cancel-in-progress: false
