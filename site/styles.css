@@ -61,4 +61,19 @@ input { width: 100%; display: block; }
 #latest .hand { margin: .5rem 0 1rem; }
 #updateInfo a { color: var(--series); }
 #picks { margin-top: 1rem; }
+.front { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; text-align: center; color: #fff; }
+.front h1 { font-size: clamp(2.2rem, 9vw, 3.6rem); color: var(--gold); }
+.subtitle { font-size: 1.3rem; letter-spacing: .15em; text-transform: uppercase; margin: 0; }
+.arabic { font-family: "Amiri", "Scheherazade New", "Traditional Arabic", serif; font-size: 1.7rem; line-height: 2.1; margin: .5rem 0; }
+.arabic.big { font-size: 2.4rem; color: var(--gold); }
+.arabic.huge { font-size: clamp(3rem, 14vw, 6rem); color: var(--gold); }
+#splash { min-height: 90vh; display: flex; flex-direction: column; justify-content: center; }
+#gateForm label { max-width: 18rem; margin: 0 auto .75rem; }
+.verses figure { margin: 1rem 0; padding: 1rem; background: var(--panel); color: var(--ink); border-radius: 12px; }
+.verses blockquote { margin: .25rem 0; }
+.verses figcaption { font-size: .85rem; color: var(--muted); display: flex; gap: .5rem; justify-content: center; align-items: center; flex-wrap: wrap; }
+.choices { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin: 1.5rem 0; }
+.choice { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1rem; font-weight: 700; border-radius: 16px; }
+.choice img { object-fit: contain; border-radius: 12px; }
+#back { margin-bottom: .5rem; }
 [hidden] { display: none !important; }

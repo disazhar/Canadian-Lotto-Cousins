@@ -1,10 +1,13 @@
-# Lotto Max Cousins
+# Lucky Cousins: Canadian Lottery
 
 One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
 
 **For fun only.** Draws are random. Nothing here predicts them or changes the 1 in 133,784,560 chance of matching all 7.
 
 **Generate** shows six lines (the blended engine and five draw-to-draw rules) and highlights the one with the best past record. **Check** shows how those lines would have done on any past draw, and the record of every logic. **Results** holds the winning numbers and the Update button.
+
+## Passwords
+Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with friends; the admin password also shows the admin tools. This only locks the screen: the site's files are public.
 
 ## Publish on GitHub Pages
 1. Create a GitHub repository and push this folder to its `main` branch.

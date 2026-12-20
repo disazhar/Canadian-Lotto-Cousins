@@ -4,6 +4,7 @@ import { CHANCE_HITS, matches, predict, replay, torontoToday, upcoming } from '.
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { runWorkflow } from './github.js';
+import { startGate } from './gate.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -481,6 +482,8 @@ $('update').onclick = async () => {
   }
   $('update').disabled = false;
 };
+
+startGate();
 
 $('tabs').addEventListener('click', (event) => {
   const tab = event.target.dataset.tab;

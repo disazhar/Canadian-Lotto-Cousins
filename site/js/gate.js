@@ -1,0 +1,119 @@
+// Front page: verses, password, Bismillah, then the choice of game.
+import { isLocked, roleFor } from './access.js';
+
+const $ = (id) => document.getElementById(id);
+const ROLE_KEY = 'luckyCousins.role';
+
+function session(action) {
+  try {
+    return action(sessionStorage);
+  } catch {
+    return null;
+  }
+}
+
+function show(id) {
+  for (const name of ['gate', 'splash', 'games', 'app']) $(name).hidden = name !== id;
+  window.scrollTo(0, 0);
+}
+
+function applyRole(role) {
+  $('admin').hidden = role !== 'admin';
+}
+
+const getJson = async (url) => {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+};
+
+async function showVerses(player) {
+  const verses = await getJson('data/verses.json');
+  let playing = null;
+  let presses = 0;
+  const stop = () => {
+    if (playing) playing.textContent = '▶ Listen';
+    playing = null;
+  };
+  player.onended = stop;
+
+  $('verses').replaceChildren(
+    ...verses.map((verse) => {
+      const box = document.createElement('figure');
+      const arabic = document.createElement('p');
+      arabic.className = 'arabic';
+      arabic.lang = 'ar';
+      arabic.dir = 'rtl';
+      arabic.textContent = verse.arabic;
+      const english = document.createElement('blockquote');
+      english.textContent = verse.english;
+      const caption = document.createElement('figcaption');
+      caption.textContent = `Quran ${verse.key}, ${verse.surah} `;
+      const button = document.createElement('button');
+      button.textContent = '▶ Listen';
+      button.onclick = () => {
+        const again = playing === button;
+        const press = ++presses;
+        player.pause();
+        stop();
+        if (again) return;
+        playing = button;
+        button.textContent = '■ Stop';
+        player.src = verse.audio;
+        // A paused clip rejects late; only the latest press may reset the buttons.
+        player.play().catch(() => press === presses && stop());
+      };
+      caption.append(button);
+      box.append(arabic, english, caption);
+      return box;
+    }),
+  );
+}
+
+export async function startGate() {
+  let config = {};
+  try {
+    config = await getJson('data/access.json');
+  } catch {
+    $('gateInfo').textContent = 'Could not load the page settings. Please reload.';
+    return;
+  }
+  const locked = isLocked(config);
+  const player = new Audio();
+  $('passwordRow').hidden = !locked;
+
+  const enter = (role) => {
+    player.pause();
+    applyRole(role);
+    session((s) => s.setItem(ROLE_KEY, role));
+    show('splash');
+    setTimeout(() => show('games'), 1800);
+  };
+
+  $('gateForm').onsubmit = async (event) => {
+    event.preventDefault();
+    if (!locked) return enter('admin');
+    $('gateInfo').textContent = 'Checking…';
+    const role = await roleFor($('password').value, config);
+    $('password').value = '';
+    $('gateInfo').textContent = role ? '' : 'That password is not right.';
+    if (role) enter(role);
+  };
+
+  $('openLotto').onclick = () => show('app');
+  $('back').onclick = () => show('games');
+  $('lock').onclick = () => {
+    session((s) => s.removeItem(ROLE_KEY));
+    show('gate');
+  };
+
+  // Loaded last and not awaited, so the form works while the verses are still arriving.
+  showVerses(player).catch(() => {});
+
+  // A reload keeps you in until the tab is closed.
+  const remembered = session((s) => s.getItem(ROLE_KEY));
+  if (remembered) {
+    applyRole(remembered);
+    show('games');
+  }
+}

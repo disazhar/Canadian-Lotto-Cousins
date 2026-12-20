@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { hashPassword, isLocked, roleFor } from '../site/js/access.js';
+
+test('each password gives its own role and others are refused', async () => {
+  const config = { salt: 's', iterations: 1000 };
+  config.friend = await hashPassword('friend-pass', 's', 1000);
+  config.admin = await hashPassword('admin-pass', 's', 1000);
+  assert.ok(isLocked(config));
+  assert.equal(await roleFor('friend-pass', config), 'friend');
+  assert.equal(await roleFor('admin-pass', config), 'admin');
+  assert.equal(await roleFor('wrong', config), null);
+  assert.ok(!isLocked({}));
+});
+
+test('verses have Arabic, English and audio', async () => {
+  const verses = JSON.parse(await readFile(new URL('../site/data/verses.json', import.meta.url), 'utf8'));
+  assert.ok(verses.length >= 5);
+  for (const v of verses) assert.ok(/[؀-ۿ]/.test(v.arabic) && v.english && v.audio.startsWith('https://'), v.key);
+});

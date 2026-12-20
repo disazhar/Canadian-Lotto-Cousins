@@ -3,15 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lotto Max Cousins: number picks</title>
+  <title>Lucky Cousins: Canadian Lottery</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="gate" class="front">
+    <img src="img/lucky-cousins.svg" alt="Lucky Cousins Canada logo" width="150" height="150">
+    <h1>Lucky Cousins</h1>
+    <p class="subtitle">Canadian Lottery</p>
+    <p class="arabic big" lang="ar" dir="rtl">بِسْمِ اللَّهِ</p>
+    <p>With best wishes, and may Allah bless you.</p>
+    <form id="gateForm">
+      <label id="passwordRow" hidden>Password <input id="password" type="password" autocomplete="current-password"></label>
+      <button class="action" type="submit">Enter</button>
+      <p id="gateInfo" role="status"></p>
+    </form>
+    <div id="verses" class="verses"></div>
+  </div>
+
+  <div id="splash" class="front" hidden>
+    <p class="arabic huge" lang="ar" dir="rtl">بِسْمِ اللَّهِ</p>
+    <p class="subtitle">Bismillah</p>
+  </div>
+
+  <div id="games" class="front" hidden>
+    <h1>Choose your game</h1>
+    <div class="choices">
+      <button id="openLotto" class="choice"><img src="img/lotto-max.webp" alt="" width="160" height="160"><span>Lotto Max</span></button>
+      <button class="choice" disabled><img src="img/ontario-49.png" alt="" width="160" height="160"><span>Ontario 49 (coming next)</span></button>
+    </div>
+    <button id="lock">Lock</button>
+  </div>
+
+  <div id="app" hidden>
   <header>
-    <img class="logo" src="icon.svg" alt="" width="64" height="64">
-    <h1>Lotto Max Cousins</h1>
-    <p>Our picks for every Tuesday and Friday Lotto Max draw. An unofficial fan page, not connected with any lottery operator.</p>
+    <button id="back">← All games</button>
+    <img class="logo" src="img/lotto-max.webp" alt="" width="88" height="88">
+    <h1>Lotto Max</h1>
+    <p>Lucky Cousins picks for every Tuesday and Friday draw. An unofficial fan page, not connected with any lottery operator.</p>
     <p class="notice">For fun only. Lotto Max draws are random: nothing here can predict them or improve the
       1 in 133,784,560 chance of matching all 7. Play only what you can afford to lose.</p>
   </header>
@@ -111,6 +141,8 @@
     <p>Draw data from April 14, 2026. Results from <a href="https://lotteryexplorer.com/en/lottomax/winning-numbers/">Lottery Explorer</a>
       and <a href="https://lottizen.com/">Data by Lottizen</a>, both unofficial. Always confirm with your lottery operator.</p>
   </footer>
+
+  </div>
 
   <div id="tooltip" role="tooltip" hidden></div>
   <script type="module" src="js/app.js"></script>
