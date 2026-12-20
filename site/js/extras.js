@@ -3,9 +3,8 @@ import { readLines } from './gemini.js';
 import { runWorkflow } from './github.js';
 import { matches } from './engine.js';
 import { game } from './game.js';
-import { savedToken, stored } from './store.js';
+import { forgetGeminiKey, saveGeminiKey, savedGeminiKey, savedToken } from './store.js';
 
-const KEY = 'luckyCousins.geminiKey';
 const $ = (id) => document.getElementById(id);
 const say = (text) => ($('extraInfo').textContent = text);
 
@@ -33,22 +32,23 @@ function checkedLines() {
 // `linesFor(date)` gives every line that existed before that draw; `reload` refreshes the page data.
 export function setupExtras({ linesFor, reload }) {
   const keyState = () => {
-    $('keyInfo').textContent = stored((s) => s.getItem(KEY)) ? 'A Gemini key is saved on this device.' : 'No Gemini key saved.';
+    $('keyInfo').textContent = savedGeminiKey() ? 'A Gemini key is saved on this device.' : 'No Gemini key saved.';
   };
   $('saveKey').onclick = () => {
     const value = $('geminiKey').value.trim();
-    if (value) stored((s) => s.setItem(KEY, value));
+    if (value) saveGeminiKey(value);
     $('geminiKey').value = '';
     keyState();
   };
   $('forgetKey').onclick = () => {
-    stored((s) => s.removeItem(KEY));
+    forgetGeminiKey();
     keyState();
   };
   keyState();
+  window.addEventListener('keys-changed', keyState);
 
   $('readShot').onclick = async () => {
-    const key = stored((s) => s.getItem(KEY));
+    const key = savedGeminiKey();
     const files = [...$('shot').files];
     if (!key) return say('Save your Gemini key first.');
     if (!files.length) return say('Choose a screenshot first.');

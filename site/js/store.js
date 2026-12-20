@@ -12,3 +12,8 @@ export function stored(action, fallback = null) {
 export const savedToken = () => stored((s) => s.getItem(TOKEN_KEY));
 export const saveToken = (value) => stored((s) => s.setItem(TOKEN_KEY, value));
 export const forgetToken = () => stored((s) => s.removeItem(TOKEN_KEY));
+
+const GEMINI_KEY = 'luckyCousins.geminiKey';
+export const savedGeminiKey = () => stored((s) => s.getItem(GEMINI_KEY));
+export const saveGeminiKey = (value) => stored((s) => s.setItem(GEMINI_KEY, value));
+export const forgetGeminiKey = () => stored((s) => s.removeItem(GEMINI_KEY));

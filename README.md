@@ -15,6 +15,8 @@ In **Results** (admin), save a free [Gemini key](https://aistudio.google.com/api
 ## Passwords
 Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with friends; the admin password also shows the admin tools. This only locks the screen: the site's files are public.
 
+If `.env` holds `ADMIN_GITHUB_TOKEN` and `GEMINI_API_KEY`, the script also stores them in `access.json`, encrypted with the admin password (14+ characters). Signing in as admin then unlocks them on that device, and Lock removes them. Anyone can download that file and try passwords against it, so use a long passphrase. After changing a key or password, run the script again.
+
 ## Publish on GitHub Pages
 1. Create a GitHub repository and push this folder to its `main` branch.
 2. In the repository: **Settings > Pages > Source: GitHub Actions**.

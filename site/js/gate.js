@@ -1,5 +1,6 @@
 // Front page: verses, password, Bismillah, then the choice of game.
-import { isLocked, roleFor } from './access.js';
+import { isLocked, openKeys, roleFor } from './access.js';
+import { forgetGeminiKey, forgetToken, saveGeminiKey, saveToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE_KEY = 'luckyCousins.role';
@@ -19,6 +20,20 @@ function show(id) {
 
 function applyRole(role) {
   document.body.dataset.role = role;
+}
+
+// Keys that arrive with the admin sign-in leave again at Lock or a friend sign-in.
+function forgetKeys() {
+  forgetToken();
+  forgetGeminiKey();
+  window.dispatchEvent(new Event('keys-changed'));
+}
+
+async function unlockKeys(vault, password) {
+  const { github, gemini } = await openKeys(vault, password);
+  if (github) saveToken(github);
+  if (gemini) saveGeminiKey(gemini);
+  window.dispatchEvent(new Event('keys-changed'));
 }
 
 const getJson = async (url) => {
@@ -94,10 +109,14 @@ export async function startGate(openGame) {
     event.preventDefault();
     if (!locked) return enter('admin');
     $('gateInfo').textContent = 'Checking…';
-    const role = await roleFor($('password').value, config);
+    const password = $('password').value;
+    const role = await roleFor(password, config);
     $('password').value = '';
     $('gateInfo').textContent = role ? '' : 'That password is not right.';
-    if (role) enter(role);
+    if (!role) return;
+    if (config.keys && role === 'admin') await unlockKeys(config.keys, password).catch(forgetKeys);
+    else if (config.keys) forgetKeys();
+    enter(role);
   };
 
   const open = (id) => {
@@ -108,6 +127,7 @@ export async function startGate(openGame) {
   $('openOntario').onclick = () => open('on49');
   $('back').onclick = () => show('games');
   $('lock').onclick = () => {
+    if (config.keys) forgetKeys();
     session((s) => s.removeItem(ROLE_KEY));
     show('gate');
   };

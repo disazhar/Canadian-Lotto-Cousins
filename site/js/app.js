@@ -447,6 +447,7 @@ $('forgetToken').onclick = () => {
   showTokenState();
 };
 showTokenState();
+window.addEventListener('keys-changed', showTokenState);
 
 $('update').onclick = async () => {
   $('update').disabled = true;
