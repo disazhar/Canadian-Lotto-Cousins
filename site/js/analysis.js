@@ -1,4 +1,6 @@
 import { POOL, PICK, TOTAL, rank } from './combinations.js';
+import { game } from './game.js';
+import { digitSum } from './strategies.js';
 
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
 
@@ -36,7 +38,7 @@ export function positions(draws) {
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((d, i, all) => {
       const position = rank(d.numbers);
-      return { date: d.date, numbers: d.numbers, position, jump: i ? position - rank(all[i - 1].numbers) : null };
+      return { date: d.date, numbers: d.numbers, position, digits: digitSum(position), jump: i ? position - rank(all[i - 1].numbers) : null };
     });
 }
 
@@ -59,7 +61,7 @@ export function tests(draws) {
   const chi = frequencies(draws).reduce((s, c) => s + (c - expected) ** 2 / expected, 0);
   add(
     'Do some numbers come up more often?',
-    `Chi-square on 52 numbers over ${n} draws.`,
+    `Chi-square on ${POOL} numbers over ${n} draws.`,
     chiSquareP((chi * (POOL - 1)) / (POOL - PICK), POOL - 1),
   );
 
@@ -83,13 +85,22 @@ export function tests(draws) {
     2 * upperTail(Math.abs(byDay) * Math.sqrt(n - 1)),
   );
 
-  const isFriday = (x) => new Date(`${x.date}T00:00:00Z`).getUTCDay() === 5;
-  const fri = rows.filter(isFriday).map((x) => x.position);
-  const tue = rows.filter((x) => !isFriday(x)).map((x) => x.position);
-  if (fri.length && tue.length) {
+  const digits = rows.map((x) => x.digits);
+  const next = correlation(digits.slice(0, -1), digits.slice(1));
+  add(
+    'Does the digit sum of one draw predict the next?',
+    `Correlation ${next.toFixed(2)} between successive digit sums.`,
+    2 * upperTail(Math.abs(next) * Math.sqrt(n - 1)),
+  );
+
+  const [first, second] = game.daysText.split(' and ');
+  const isSecond = (x) => new Date(`${x.date}T00:00:00Z`).getUTCDay() === game.days[1];
+  const late = rows.filter(isSecond).map((x) => x.position);
+  const early = rows.filter((x) => !isSecond(x)).map((x) => x.position);
+  if (late.length && early.length) {
     const sd = Math.sqrt((TOTAL * TOTAL) / 12);
-    const z = Math.abs(mean(fri) - mean(tue)) / (sd * Math.sqrt(1 / fri.length + 1 / tue.length));
-    add('Do Tuesday and Friday draws differ?', 'Average position compared.', 2 * upperTail(z));
+    const z = Math.abs(mean(late) - mean(early)) / (sd * Math.sqrt(1 / late.length + 1 / early.length));
+    add(`Do ${first} and ${second} draws differ?`, 'Average position compared.', 2 * upperTail(z));
   }
   return out;
 }

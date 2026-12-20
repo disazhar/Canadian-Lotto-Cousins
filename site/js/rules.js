@@ -15,13 +15,14 @@ function build() {
   // `map` turns one earlier number into one new number for the target date.
   const add = (lag, text, map) => rules.push({ lag, name: `${times(lag)} back, ${text}`, map });
   for (let lag = 1; lag <= MAX_LAG; lag++) {
-    // Multipliers sharing no factor with 52 keep seven numbers distinct.
+    // Multipliers sharing no factor with the pool size keep the numbers distinct.
     for (let a = 1; a < POOL; a++) {
       if (gcd(a, POOL) !== 1) continue;
       for (let b = 0; b < POOL; b++) add(lag, `×${a} then +${b}`, (n) => wrap(a * n + b));
     }
     for (let k = 1; k < POOL; k++) add(lag, `+${k} × day of month`, (n, day) => wrap(n + k * day));
-    for (let rank = 0; rank < 13; rank++) {
+    // Card moves only make sense when the pool is a full deck.
+    for (let rank = 0; POOL % 13 === 0 && rank < 13; rank++) {
       for (let suit = 0; suit < 4; suit++) {
         add(lag, `move ${rank} ranks and ${suit} suits`, (n) =>
           ((Math.floor((n - 1) / 13) + suit) % 4) * 13 + ((((n - 1) % 13) + rank) % 13) + 1);
@@ -31,7 +32,11 @@ function build() {
   return rules;
 }
 
-export const RULES = build();
+const built = new Map();
+export function rulesFor() {
+  if (!built.has(POOL)) built.set(POOL, build());
+  return built.get(POOL);
+}
 
 function apply(rule, draws, t, date) {
   const day = Number(date.slice(8, 10));
@@ -40,14 +45,15 @@ function apply(rule, draws, t, date) {
 
 // Best rules with different lines, judged on `total` hits so far.
 function leaders(total, draws, t, date) {
+  const rules = rulesFor();
   const order = Array.from(total.keys()).sort((a, b) => total[b] - total[a] || a - b);
   const picked = [];
   const seen = new Set();
   for (const i of order) {
-    const line = apply(RULES[i], draws, t, date);
+    const line = apply(rules[i], draws, t, date);
     if (seen.has(line.join())) continue;
     seen.add(line.join());
-    picked.push({ name: RULES[i].name, line, trained: total[i] / (t - MAX_LAG) });
+    picked.push({ name: rules[i].name, line, trained: total[i] / (t - MAX_LAG) });
     if (picked.length === SHOWN) break;
   }
   return picked;
@@ -56,15 +62,16 @@ function leaders(total, draws, t, date) {
 // `steps[i]` holds the lines that would have been shown before draw FIRST_SCORED + i.
 // `next` holds the lines for `date`. Draws on or after `date` are ignored.
 export function findRules(draws, date) {
+  const rules = rulesFor();
   const past = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
-  const total = new Uint16Array(RULES.length);
+  const total = new Uint16Array(rules.length);
   const steps = [];
   for (let t = MAX_LAG; t < past.length; t++) {
     if (t >= FIRST_SCORED) steps.push({ draw: past[t], lines: leaders(total, past, t, past[t].date) });
     const winning = new Set(past[t].numbers);
     const day = Number(past[t].date.slice(8, 10));
-    for (let i = 0; i < RULES.length; i++) {
-      for (const n of past[t - RULES[i].lag].numbers) if (winning.has(RULES[i].map(n, day))) total[i]++;
+    for (let i = 0; i < rules.length; i++) {
+      for (const n of past[t - rules[i].lag].numbers) if (winning.has(rules[i].map(n, day))) total[i]++;
     }
   }
   const next = past.length >= FIRST_SCORED ? leaders(total, past, past.length, date) : [];

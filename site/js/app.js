@@ -1,10 +1,13 @@
-import { POOL, TOTAL, rank } from './combinations.js';
-import { STRATEGIES } from './strategies.js';
-import { CHANCE_HITS, matches, predict, replay, torontoToday, upcoming } from './engine.js';
+import { POOL, PICK, TOTAL, rank } from './combinations.js';
+import { game, useGame } from './game.js';
+import { STRATEGIES, activeStrategies } from './strategies.js';
+import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './engine.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
+import { setupExtras } from './extras.js';
+import { forgetToken, saveToken, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -50,12 +53,12 @@ function compareFor(draws) {
 // The record behind a line, in the numbers the best pick is judged on.
 const record = (l) => {
   const hits = l.history.map((h) => matches(h.line, h.draw.numbers).length);
-  return `averaged ${l.average.toFixed(2)} matches over ${hits.length} draws, 3 or more in ${hits.filter((n) => n >= 3).length} of them, best ${l.best} of 7.`;
+  return `averaged ${l.average.toFixed(2)} matches over ${hits.length} draws, 3 or more in ${hits.filter((n) => n >= 3).length} of them, best ${l.best} of ${PICK}.`;
 };
 
 const note = (l) =>
   l.detail
-    ? `Now: ${l.detail}. Whichever rule held this rank at each past draw ${record(l)}`
+    ? `Now: ${l.detail}. Whatever held this place at each past draw ${record(l)}`
     : `This logic ${record(l)}`;
 
 // The shown lines, the highlighted one first.
@@ -126,7 +129,9 @@ function setupReplay(steps) {
   const show = () => {
     const step = steps[index++];
     total += step.matched.length;
-    const moves = STRATEGIES.map((s) => ({ label: s.label, change: step.after[s.id] - step.before[s.id] }))
+    const moves = activeStrategies()
+      .filter((s) => step.picks[s.id].length)
+      .map((s) => ({ label: s.label, change: step.after[s.id] - step.before[s.id] }))
       .sort((a, b) => b.change - a.change);
     const up = moves.slice(0, 3).filter((m) => m.change > 0).map((m) => m.label).join(', ');
     const down = moves.slice(-3).filter((m) => m.change < 0).map((m) => m.label).join(', ');
@@ -136,7 +141,7 @@ function setupReplay(steps) {
       hand(step.line, step.draw.numbers, true),
       el('p', `Winning numbers (bonus ${step.draw.bonus})`),
       hand(step.draw.numbers, step.line, true),
-      el('p', `Matched ${step.matched.length} of 7. Average so far: ${(total / index).toFixed(2)} (chance is ${CHANCE_HITS.toFixed(2)}).`),
+      el('p', `Matched ${step.matched.length} of ${PICK}. Average so far: ${(total / index).toFixed(2)} (chance is ${chanceHits().toFixed(2)}).`),
       el('p', `Winning combination #${fmt(rank(step.draw.numbers))}.`),
       el('p', `Weight went up: ${up || 'none'}. Went down: ${down || 'none'}.`, 'small'),
     );
@@ -210,7 +215,7 @@ function positionChart(rows) {
 
 function frequencyChart(counts) {
   const max = Math.max(4, Math.ceil(Math.max(...counts) / 4) * 4);
-  return chart('Times each number from 1 to 52 was drawn', max, String, (root, y, size) => {
+  return chart(`Times each number from 1 to ${POOL} was drawn`, max, String, (root, y, size) => {
     const step = (size.width - size.left - size.right) / POOL;
     counts.forEach((count, i) => {
       const x = size.left + step * i;
@@ -251,24 +256,27 @@ function setupPatterns(draws) {
       `Closest two winning lines so far: ${near.a.date} and ${near.b.date}, ${fmt(near.gap)} positions apart.`;
   }
   $('positionTable').replaceChildren(
-    row(['Date', 'Numbers', 'Position', 'Jump from previous'], 'th'),
+    row(['Date', 'Numbers', 'Position', 'Digit sum', 'Jump from previous'], 'th'),
     ...[...rows].reverse().map((r) =>
-      row([r.date, r.numbers.join(' '), fmt(r.position), r.jump === null ? '' : fmt(r.jump)]),
+      row([r.date, r.numbers.join(' '), fmt(r.position), r.digits, r.jump === null ? '' : fmt(r.jump)]),
     ),
   );
 }
 
 function extraPrizes(draw, line) {
+  if (!game.extras) return [];
   return [['maxmillions', 'MaxMillions'], ['maxplus', 'MAXPLUS']].map(([field, name]) => {
     const lines = draw[field];
     if (!lines?.length) return `${name}: not entered for this draw.`;
     const best = Math.max(...lines.map((l) => matches(line, l).length));
-    const wins = lines.filter((l) => matches(line, l).length === 7).length;
+    const wins = lines.filter((l) => matches(line, l).length === PICK).length;
     return wins
-      ? `${name}: all 7 match ${wins} line(s)! Confirm with your lottery operator.`
-      : `${name}: no win. Best was ${best} of 7 across ${lines.length} lines (only 7 of 7 pays).`;
+      ? `${name}: all ${PICK} match ${wins} line(s)! Confirm with your lottery operator.`
+      : `${name}: no win. Best was ${best} of ${PICK} across ${lines.length} lines (only ${PICK} of ${PICK} pays).`;
   });
 }
+
+const validLine = (line) => line.length === PICK && new Set(line).size === PICK && line.every((n) => n >= 1 && n <= POOL);
 
 function setupCheck(draws, steps) {
   if (!steps.length) return;
@@ -282,13 +290,13 @@ function setupCheck(draws, steps) {
   };
   $('runCheck').onclick = () => {
     const line = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
-    if (line.length !== 7 || new Set(line).size !== 7 || line.some((n) => n < 1 || n > POOL)) {
-      $('checkOut').replaceChildren(el('p', 'Enter 7 different numbers from 1 to 52.', 'warning'));
+    if (!validLine(line)) {
+      $('checkOut').replaceChildren(el('p', `Enter ${PICK} different numbers from 1 to ${POOL}.`, 'warning'));
       return;
     }
     const draw = draws.find((d) => d.date === $('checkDate').value);
     $('checkOut').replaceChildren(
-      el('h3', `Your line: ${matches(line, draw.numbers).length} of 7${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
+      el('h3', `Your line: ${matches(line, draw.numbers).length} of ${PICK}${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
       hand(line, draw.numbers, true),
       ...extraPrizes(draw, line).map((text) => el('p', text)),
     );
@@ -312,9 +320,9 @@ function renderCheck() {
     lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
     ...then.map(({ name, past }) => {
       const count = matches(past.line, draw.numbers).length;
-      const wins = extraPrizes(draw, past.line).filter((text) => text.includes('all 7 match'));
+      const wins = extraPrizes(draw, past.line).filter((text) => text.includes(`all ${PICK} match`));
       const detail = past.detail ? `${past.detail}. ` : '';
-      return lineBox(name, `${detail}Matched ${count} of 7. ${wins.join(' ')}`, past.line, draw.numbers);
+      return lineBox(name, `${detail}Matched ${count} of ${PICK}. ${wins.join(' ')}`, past.line, draw.numbers);
     }),
     ...(then.length === 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
   );
@@ -324,13 +332,13 @@ function renderCheck() {
 function renderLogicTable({ logics, scoredDraws }) {
   if (!scoredDraws) return;
   $('ruleWindow').textContent =
-    `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${CHANCE_HITS.toFixed(2)}. ` +
+    `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${chanceHits().toFixed(2)}. ` +
     'Rule 1 means whichever rule ranked first at the time.';
   $('logicTable').replaceChildren(
     row(['Logic', 'Average', 'Last 10', 'Best', 'Next line'], 'th'),
     ...[...logics]
       .sort((a, b) => b.average - a.average)
-      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of 7`, l.line.join(' ')])),
+      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of ${PICK}`, l.line.join(' ')])),
   );
 }
 
@@ -344,7 +352,7 @@ function setupScore(steps, weights) {
     const average = counts.reduce((a, b) => a + b, 0) / (counts.length || 1);
     return [
       stat(`${name}: average matches`, average.toFixed(2)),
-      stat(`${name}: best draw`, `${Math.max(0, ...counts)} of 7`),
+      stat(`${name}: best draw`, `${Math.max(0, ...counts)} of ${PICK}`),
     ];
   };
   const engine = el('div', undefined, 'stats');
@@ -354,13 +362,13 @@ function setupScore(steps, weights) {
   $('scoreOut').replaceChildren(
     engine,
     random,
-    el('p', `Over ${steps.length} draws. Pure chance averages ${CHANCE_HITS.toFixed(2)} matches.`),
+    el('p', `Over ${steps.length} draws. Pure chance averages ${chanceHits().toFixed(2)} matches.`),
   );
   $('weightTable').replaceChildren(
     row(['Method', 'Weight'], 'th'),
-    ...[...STRATEGIES]
+    ...activeStrategies()
       .sort((a, b) => weights[b.id] - weights[a.id])
-      .map((s) => row([s.label, weights[s.id].toFixed(2)])),
+      .map((s) => row([s.label, steps.some((x) => x.picks[s.id].length) ? weights[s.id].toFixed(2) : 'no data yet'])),
   );
 }
 
@@ -397,18 +405,21 @@ function render(draws) {
   setupPatterns(draws);
   setupCheck(draws, steps);
   setupScore(steps, weights);
+  const chosen = $('extraDate').value;
+  $('extraDate').replaceChildren(...[...draws].reverse().map((d) => new Option(d.date, d.date)));
+  if (draws.some((d) => d.date === chosen)) $('extraDate').value = chosen;
   if (!$('check').hidden) openCheck();
 }
 
 // The repository copy changes as soon as a result is saved, before the site is republished.
-const SOURCES = [
-  'data/draws.json',
-  'https://raw.githubusercontent.com/disazhar/Canadian-Lotto-Cousins/main/site/data/draws.json',
+const sources = (file) => [
+  `data/${file}`,
+  `https://raw.githubusercontent.com/disazhar/Canadian-Lotto-Cousins/main/site/data/${file}`,
 ];
 
-async function loadDraws() {
+async function loadDraws(file = game.file) {
   const lists = await Promise.allSettled(
-    SOURCES.map(async (url) => {
+    sources(file).map(async (url) => {
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
@@ -417,19 +428,9 @@ async function loadDraws() {
   const good = lists.filter((r) => r.status === 'fulfilled').map((r) => r.value);
   if (!good.length) throw lists[0].reason;
   const latest = (list) => list.at(-1)?.date ?? '';
-  return good.reduce((a, b) => (latest(b) > latest(a) || (latest(b) === latest(a) && b.length > a.length) ? b : a));
+  return good.reduce((a, b) => (latest(b) > latest(a) || (latest(b) === latest(a) && JSON.stringify(b).length > JSON.stringify(a).length) ? b : a));
 }
 
-const TOKEN_KEY = 'luckyCousins.githubToken';
-// Browsers that block storage throw on any access; the page must still load.
-function stored(action, fallback = null) {
-  try {
-    return action(localStorage);
-  } catch {
-    return fallback;
-  }
-}
-const savedToken = () => stored((s) => s.getItem(TOKEN_KEY));
 const showTokenState = () => {
   $('tokenInfo').textContent = savedToken()
     ? 'A token is saved. Update results now fetches from the lottery results page.'
@@ -437,12 +438,12 @@ const showTokenState = () => {
 };
 $('saveToken').onclick = () => {
   const value = $('token').value.trim();
-  if (value) stored((s) => s.setItem(TOKEN_KEY, value));
+  if (value) saveToken(value);
   $('token').value = '';
   showTokenState();
 };
 $('forgetToken').onclick = () => {
-  stored((s) => s.removeItem(TOKEN_KEY));
+  forgetToken();
   showTokenState();
 };
 showTokenState();
@@ -458,7 +459,9 @@ $('update').onclick = async () => {
       // Even if the run fails, reload: the result may already be saved.
       await runWorkflow(token).catch((error) => (failure = error.message));
     }
+    const playing = game.id;
     const draws = await loadDraws();
+    if (game.id !== playing) return;
     const known = new Set((current ?? []).map((d) => d.date));
     const added = draws.filter((d) => !known.has(d.date)).map((d) => d.date);
     if (JSON.stringify(draws) !== JSON.stringify(current)) render(draws);
@@ -483,8 +486,6 @@ $('update').onclick = async () => {
   $('update').disabled = false;
 };
 
-startGate();
-
 $('tabs').addEventListener('click', (event) => {
   const tab = event.target.dataset.tab;
   if (!tab) return;
@@ -494,9 +495,58 @@ $('tabs').addEventListener('click', (event) => {
   if (tab === 'check') openCheck();
 });
 
-try {
-  render(await loadDraws());
-  $('status').hidden = true;
-} catch (error) {
-  $('status').textContent = `Could not load results: ${error.message}`;
+function describeGame() {
+  $('gameLogo').src = game.logo;
+  $('gameName').textContent = game.name;
+  $('gameIntro').textContent = `Lucky Cousins picks for every ${game.daysText} draw. An unofficial fan page, not connected with any lottery operator.`;
+  $('notice').textContent = `For fun only. ${game.name} draws are random: nothing here can predict them or improve the 1 in ${fmt(TOTAL)} chance of matching all ${PICK}. Play only what you can afford to lose.`;
+  $('positionIntro').textContent = `Every ${PICK}-number line has a position from 1 to ${fmt(TOTAL)} in sorted order.`;
+  $('yourLabel').textContent = `Your ${PICK} numbers`;
+  $('since').textContent = `Draw data from ${longDate(game.start)}.`;
+  $('sourceLink').href = `https://lotteryexplorer.com/en/${game.id === 'on49' ? 'ontario49' : 'lottomax'}/winning-numbers/`;
+  $('extras').hidden = !game.extras;
 }
+
+// Every line that existed before a draw, for checking a screenshot against it.
+function linesFor(date) {
+  const lines = compareFor(current).logics
+    .filter((l) => l.shown)
+    .map((l) => ({ name: l.name, line: l.history.find((h) => h.draw.date === date)?.line }))
+    .filter((l) => l.line);
+  const own = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
+  if (validLine(own)) lines.push({ name: 'Your own line', line: own });
+  if (!lines.length) lines.push({ name: 'Blended engine', line: replay(current).steps.find((s) => s.draw.date === date).line });
+  return lines;
+}
+
+async function openGame(id) {
+  useGame(id);
+  current = null;
+  describeGame();
+  $('tabs').querySelector('[data-tab="generate"]').click();
+  for (const field of ['updateInfo', 'extraInfo']) $(field).textContent = '';
+  $('extraLines').value = '';
+  $('extraResult').replaceChildren();
+  $('app').classList.add('loading');
+  $('status').hidden = false;
+  $('status').textContent = 'Loading results\u2026';
+  try {
+    const draws = await loadDraws();
+    if (game.id !== id) return; // the visitor switched games while this was loading
+    render(draws);
+    $('status').hidden = true;
+    $('app').classList.remove('loading');
+  } catch (error) {
+    if (game.id !== id) return;
+    $('status').textContent = `Could not load results: ${error.message}`;
+  }
+}
+
+async function reload() {
+  const playing = game.id;
+  const draws = await loadDraws();
+  if (game.id === playing) render(draws);
+}
+
+setupExtras({ linesFor, reload });
+startGate(openGame);

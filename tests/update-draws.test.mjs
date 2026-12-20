@@ -55,6 +55,8 @@ test('rejects future dates and keeps earlier batches of extra lines', () => {
 test('reads rows from the results page and skips incomplete ones', () => {
   const cell = (n) => `<div class="x">${n}</div>`;
   const row = (date, values) => `<tr><td>${values.map(cell).join('')}</td><td><a href="/en/lottomax/${date}/">View</a></td></tr>`;
-  const html = `<table>${row('2026-12-15', ['14', '33', '34', '35', '38', '47', '50', '07'])}${row('2026-12-11', ['11', '14'])}</table>`;
+  const html = `<table>${row('2026-12-15', ['14', '33', '34', '35', '38', '47', '50', '07'])}${row('2026-12-11', ['11', '14'])}</table>${cell('12')}`;
   assert.deepEqual(parseResultsPage(html), [{ date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 }]);
+  const last = `<table>${row('2026-12-08', ['1', '2', '3', '4', '5', '6', '7', '8'])}</table>${cell('9')}`;
+  assert.equal(parseResultsPage(last).length, 1);
 });

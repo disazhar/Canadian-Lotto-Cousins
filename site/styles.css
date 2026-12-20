@@ -76,4 +76,8 @@ input { width: 100%; display: block; }
 .choice { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1rem; font-weight: 700; border-radius: 16px; }
 .choice img { object-fit: contain; border-radius: 12px; }
 #back { margin-bottom: .5rem; }
+#app.loading section { visibility: hidden; }
+textarea { font: inherit; width: 100%; display: block; padding: .4rem; border: 1px solid #c9c8c3; border-radius: 6px; }
+details { margin: .75rem 0; }
+body[data-role="friend"] .admin-only { display: none; }
 [hidden] { display: none !important; }

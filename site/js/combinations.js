@@ -1,5 +1,5 @@
-export const POOL = 52;
-export const PICK = 7;
+export let POOL = 52;
+export let PICK = 7;
 
 export function choose(n, k) {
   if (k < 0 || k > n) return 0;
@@ -8,7 +8,13 @@ export function choose(n, k) {
   return result;
 }
 
-export const TOTAL = choose(POOL, PICK); // 133,784,560
+export let TOTAL = choose(POOL, PICK); // 133,784,560 for Lotto Max
+
+export function setSize(pool, pick) {
+  POOL = pool;
+  PICK = pick;
+  TOTAL = choose(pool, pick);
+}
 
 // Position (1..TOTAL) of a line in sorted (lexicographic) order.
 export function rank(numbers) {

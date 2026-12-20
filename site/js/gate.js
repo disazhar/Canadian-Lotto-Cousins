@@ -18,7 +18,7 @@ function show(id) {
 }
 
 function applyRole(role) {
-  $('admin').hidden = role !== 'admin';
+  document.body.dataset.role = role;
 }
 
 const getJson = async (url) => {
@@ -70,7 +70,7 @@ async function showVerses(player) {
   );
 }
 
-export async function startGate() {
+export async function startGate(openGame) {
   let config = {};
   try {
     config = await getJson('data/access.json');
@@ -100,7 +100,12 @@ export async function startGate() {
     if (role) enter(role);
   };
 
-  $('openLotto').onclick = () => show('app');
+  const open = (id) => {
+    show('app');
+    openGame(id);
+  };
+  $('openLotto').onclick = () => open('lottomax');
+  $('openOntario').onclick = () => open('on49');
   $('back').onclick = () => show('games');
   $('lock').onclick = () => {
     session((s) => s.removeItem(ROLE_KEY));

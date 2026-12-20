@@ -31,7 +31,7 @@
     <h1>Choose your game</h1>
     <div class="choices">
       <button id="openLotto" class="choice"><img src="img/lotto-max.webp" alt="" width="160" height="160"><span>Lotto Max</span></button>
-      <button class="choice" disabled><img src="img/ontario-49.png" alt="" width="160" height="160"><span>Ontario 49 (coming next)</span></button>
+      <button id="openOntario" class="choice"><img src="img/ontario-49.png" alt="" width="160" height="160"><span>Ontario 49</span></button>
     </div>
     <button id="lock">Lock</button>
   </div>
@@ -39,11 +39,10 @@
   <div id="app" hidden>
   <header>
     <button id="back">← All games</button>
-    <img class="logo" src="img/lotto-max.webp" alt="" width="88" height="88">
-    <h1>Lotto Max</h1>
-    <p>Lucky Cousins picks for every Tuesday and Friday draw. An unofficial fan page, not connected with any lottery operator.</p>
-    <p class="notice">For fun only. Lotto Max draws are random: nothing here can predict them or improve the
-      1 in 133,784,560 chance of matching all 7. Play only what you can afford to lose.</p>
+    <img id="gameLogo" class="logo" src="img/lotto-max.webp" alt="" width="88" height="88">
+    <h1 id="gameName">Lotto Max</h1>
+    <p id="gameIntro"></p>
+    <p id="notice" class="notice"></p>
   </header>
 
   <nav id="tabs">
@@ -75,13 +74,29 @@
       <div id="latest" aria-live="polite"></div>
       <button id="update" class="action">Update results</button>
       <p id="updateInfo" class="small" role="status"></p>
-      <details id="admin">
+      <details id="admin" class="admin-only">
         <summary>Admin: let this button fetch new results</summary>
         <p class="small">Paste your GitHub token once. It is saved only in this browser.</p>
         <label>GitHub token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
         <button id="saveToken">Save</button>
         <button id="forgetToken">Forget</button>
         <p id="tokenInfo" class="small" role="status"></p>
+      </details>
+      <details id="extras" class="admin-only">
+        <summary>Admin: MaxMillions / MAXPLUS screenshot</summary>
+        <label>Gemini key <input id="geminiKey" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="saveKey">Save</button>
+        <button id="forgetKey">Forget</button>
+        <p id="keyInfo" class="small" role="status"></p>
+        <label>Draw <select id="extraDate"></select></label>
+        <label>Which list <select id="extraKind"><option value="maxmillions">MaxMillions</option><option value="maxplus">MAXPLUS</option></select></label>
+        <label>Screenshot <input id="shot" type="file" accept="image/*" multiple></label>
+        <button id="readShot" class="action">Read screenshot</button>
+        <label>Lines read (one per row, correct any mistakes) <textarea id="extraLines" rows="8" inputmode="numeric"></textarea></label>
+        <button id="checkExtra">Check for wins</button>
+        <button id="saveExtra">Save for everyone</button>
+        <p id="extraInfo" class="small" role="status"></p>
+        <ul id="extraResult"></ul>
       </details>
       <h3>All results</h3>
       <div class="scroll"><table id="resultsTable"></table></div>
@@ -97,14 +112,14 @@
 
     <section id="patterns" hidden>
       <h2>Patterns in past winning lines</h2>
-      <p>Every 7-number line has a position from 1 to 133,784,560 in sorted order.</p>
+      <p id="positionIntro"></p>
       <h3>Position of each winning line</h3>
       <div id="positionChart" class="chart"></div>
       <h3>How often each number was drawn</h3>
       <div id="frequencyChart" class="chart"></div>
       <h3>Is it more than chance?</h3>
       <table id="testTable"></table>
-      <p class="small">With five tests, one will sometimes look unusual by luck alone.</p>
+      <p class="small">With six tests, one will sometimes look unusual by luck alone.</p>
       <p id="closest"></p>
       <details>
         <summary>All draws with position and jump</summary>
@@ -119,7 +134,7 @@
       <div id="checkLines" aria-live="polite"></div>
 
       <h3>Check your own line</h3>
-      <label>Your 7 numbers <input id="checkLine" inputmode="numeric" placeholder="for example 3 9 14 22 31 40 51"></label>
+      <label><span id="yourLabel">Your numbers</span> <input id="checkLine" inputmode="numeric"></label>
       <button id="runCheck" class="action">Check my line</button>
       <div id="checkOut" aria-live="polite"></div>
 
@@ -138,7 +153,7 @@
   </main>
 
   <footer>
-    <p>Draw data from April 14, 2026. Results from <a href="https://lotteryexplorer.com/en/lottomax/winning-numbers/">Lottery Explorer</a>
+    <p><span id="since"></span> Results from <a id="sourceLink" href="https://lotteryexplorer.com/">Lottery Explorer</a>
       and <a href="https://lottizen.com/">Data by Lottizen</a>, both unofficial. Always confirm with your lottery operator.</p>
   </footer>
 

@@ -10,6 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      game:
+        description: 'Game for a typed result'
+        type: choice
+        options: [lottomax, on49]
       date:
         description: 'Draw date YYYY-MM-DD (leave empty to fetch automatically)'
         type: string
@@ -36,6 +40,7 @@ jobs:
       contents: write
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
+      tested: ${{ steps.test.outcome }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,6 +51,7 @@ jobs:
       - name: Add the result typed into the form
         if: github.event_name == 'workflow_dispatch' && inputs.date != ''
         env:
+          INPUT_GAME: ${{ inputs.game }}
           INPUT_DATE: ${{ inputs.date }}
           INPUT_NUMBERS: ${{ inputs.numbers }}
           INPUT_BONUS: ${{ inputs.bonus }}
@@ -63,15 +69,18 @@ jobs:
           LOTTIZEN_API_URL: ${{ vars.LOTTIZEN_API_URL }}
         run: node scripts/update-draws.mjs fetch
       - run: node --test
+        id: test
+        if: '!cancelled()'
       - name: Commit new results
+        if: "!cancelled() && steps.test.outcome == 'success'"
         id: commit
         env:
           MANUAL_DATE: ${{ inputs.date }}
         run: |
-          git diff --quiet site/data/draws.json && exit 0
+          git diff --quiet site/data && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "data: add draw results" site/data/draws.json
+          git commit -m "data: add draw results" site/data
           # A clash means another run saved first. Only typed entries must report it.
           git pull --rebase || { git rebase --abort; [ -z "$MANUAL_DATE" ] && exit 0; exit 1; }
           git push
@@ -81,7 +90,10 @@ jobs:
     needs: update
     # Frequent scheduled checks only republish when something new was found.
     # The daily run republishes regardless, which recovers from a failed deploy.
-    if: github.event_name != 'schedule' || needs.update.outputs.changed == 'true' || github.event.schedule == '15 15 * * *'
+    # One game's source failing must not hold back the other; failing tests still do.
+    if: >-
+      !cancelled() && needs.update.outputs.tested == 'success' &&
+      (github.event_name != 'schedule' || needs.update.outputs.changed == 'true' || github.event.schedule == '15 15 * * *')
     concurrency:
       group: pages
       cancel-in-progress: false

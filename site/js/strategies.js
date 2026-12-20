@@ -1,9 +1,10 @@
 // Each strategy returns one raw score per number (index 0 = number 1).
 // `history` holds only draws before `date`, oldest first.
 import { POOL, PICK, TOTAL, rank, unrank } from './combinations.js';
+import { game } from './game.js';
 
-const NUMBERS = Array.from({ length: POOL }, (_, i) => i + 1);
-const score = (fn) => NUMBERS.map(fn);
+const numbers = () => Array.from({ length: POOL }, (_, i) => i + 1);
+const score = (fn) => numbers().map(fn);
 const zeros = () => Array(POOL).fill(0);
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
 const median = (list) => {
@@ -53,7 +54,7 @@ function recent(history) {
 }
 
 function pairs(history) {
-  const table = NUMBERS.map(zeros);
+  const table = numbers().map(zeros);
   for (const { numbers } of history) {
     for (const a of numbers) for (const b of numbers) if (a !== b) table[a - 1][b - 1]++;
   }
@@ -133,7 +134,9 @@ function delta(history) {
 function lastDigit(history) {
   const digits = Array(10).fill(0);
   for (const d of history) for (const n of d.numbers) digits[n % 10]++;
-  return score((n) => digits[n % 10] / (n % 10 >= 1 && n % 10 <= 2 ? 6 : 5));
+  const sameEnding = Array(10).fill(0);
+  for (const n of numbers()) sameEnding[n % 10]++;
+  return score((n) => digits[n % 10] / sameEnding[n % 10]);
 }
 
 // 1-52 read as a deck: four suits of thirteen ranks.
@@ -178,6 +181,22 @@ function position(history) {
   return score((n) => Math.max(0, 4 - Math.min(...line.map((v) => Math.abs(n - v)))));
 }
 
+export const digitSum = (value) => [...String(value)].reduce((sum, c) => sum + Number(c), 0);
+
+// Numbers from past winners whose combination-number digit sum was close to the recent typical one.
+function digitSums(history) {
+  if (history.length < 10) return zeros();
+  const sums = history.map((d) => digitSum(rank(d.numbers)));
+  const target = median(sums.slice(-10));
+  return counts(history.filter((_, i) => Math.abs(sums[i] - target) <= 3));
+}
+
+// Frequency in the MaxMillions and MAXPLUS lines that have been saved.
+function extraLines(history) {
+  const lines = history.flatMap((d) => [...(d.maxmillions ?? []), ...(d.maxplus ?? [])]);
+  return counts(lines.map((numbers) => ({ numbers })));
+}
+
 function random(_history, date) {
   const next = seeded(`random:${date}`);
   return score(() => next());
@@ -202,5 +221,10 @@ export const STRATEGIES = [
   { id: 'month', group: 'Calendar', label: 'Month', run: month },
   { id: 'date', group: 'Calendar', label: 'Date numbers', run: dateLogic },
   { id: 'position', group: 'Position', label: 'Combination position', run: position },
+  { id: 'digitSum', group: 'Position', label: 'Digit sum', run: digitSums },
+  { id: 'extras', group: 'History', label: 'MaxMillions / MAXPLUS lines', run: extraLines },
   { id: 'random', group: 'Baseline', label: 'Random', run: random },
 ];
+
+// A method with no data in this game would only be a second random pick.
+export const activeStrategies = () => STRATEGIES.filter((s) => s.id !== 'extras' || game.extras);

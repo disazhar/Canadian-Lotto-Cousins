@@ -1,0 +1,14 @@
+// Browser storage that never breaks the page: some browsers throw on any access.
+const TOKEN_KEY = 'luckyCousins.githubToken';
+
+export function stored(action, fallback = null) {
+  try {
+    return action(localStorage);
+  } catch {
+    return fallback;
+  }
+}
+
+export const savedToken = () => stored((s) => s.getItem(TOKEN_KEY));
+export const saveToken = (value) => stored((s) => s.setItem(TOKEN_KEY, value));
+export const forgetToken = () => stored((s) => s.removeItem(TOKEN_KEY));

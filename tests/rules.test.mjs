@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { FIRST_SCORED, RULES, SHOWN, findRules } from '../site/js/rules.js';
+import { FIRST_SCORED, SHOWN, findRules, rulesFor } from '../site/js/rules.js';
 import { compare } from '../site/js/compare.js';
 
 const draws = JSON.parse(await readFile(new URL('../site/data/draws.json', import.meta.url), 'utf8'));
 const valid = (line) => line.length === 7 && new Set(line).size === 7 && line.every((n) => n >= 1 && n <= 52);
 
 test('every rule turns a line into 7 different numbers', () => {
-  for (const rule of RULES) {
+  for (const rule of rulesFor()) {
     for (const day of [1, 13, 26, 31]) assert.ok(valid(draws[0].numbers.map((n) => rule.map(n, day))), rule.name);
   }
 });

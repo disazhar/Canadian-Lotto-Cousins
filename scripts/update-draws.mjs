@@ -5,9 +5,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { POOL, PICK } from '../site/js/combinations.js';
+import { GAMES, game, useGame } from '../site/js/game.js';
 import { isDrawDay, torontoToday } from '../site/js/engine.js';
 
-const FILE = fileURLToPath(new URL('../site/data/draws.json', import.meta.url));
+const fileFor = () => fileURLToPath(new URL(`../site/data/${game.file}`, import.meta.url));
 
 export function parseLines(text) {
   if (!/^[\d\s,;|+-]*$/.test(text)) throw new Error('Only numbers and separators are allowed.');
@@ -34,7 +35,7 @@ function checkLine(line, what) {
 export function validate(draw) {
   const { date, numbers, bonus, maxmillions = [], maxplus = [] } = draw;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || Number.isNaN(Date.parse(date)) || !isDrawDay(date)) {
-    throw new Error(`"${date}" is not a Tuesday or Friday date (YYYY-MM-DD).`);
+    throw new Error(`"${date}" is not a ${game.daysText.replace(' and ', ' or ')} date (YYYY-MM-DD).`);
   }
   if (new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`"${date}" does not exist.`);
   checkLine(numbers, `${date} winning numbers`);
@@ -74,33 +75,45 @@ export function format(draws) {
   return `[\n${draws.map((d) => `  ${JSON.stringify(d)}`).join(',\n')}\n]\n`;
 }
 
-const RESULTS_PAGE = 'https://lotteryexplorer.com/en/lottomax/winning-numbers/';
+const SOURCES = { lottomax: 'lottomax', on49: 'ontario49' };
 
 // Reads the results table: each row links to its date and holds 7 numbers then the bonus.
 export function parseResultsPage(html) {
-  return html.split('<tr').flatMap((row) => {
-    const date = row.match(/href="\/en\/lottomax\/(\d{4}-\d{2}-\d{2})\/"/)?.[1];
+  return html.split('<tr').flatMap((chunk) => {
+    const row = chunk.split('</tr>')[0];
+    const date = row.match(new RegExp(`href="/en/${SOURCES[game.id]}/(\\d{4}-\\d{2}-\\d{2})/"`))?.[1];
     const values = [...row.matchAll(/>(\d{1,2})<\/div>/g)].map((m) => Number(m[1]));
     return date && values.length === PICK + 1 ? [{ date, numbers: values.slice(0, PICK), bonus: values[PICK] }] : [];
   });
 }
 
-async function fetchFromPage() {
-  const response = await fetch(RESULTS_PAGE, { headers: { 'User-Agent': 'lotto-results-bot' } });
+async function fetchPage(page) {
+  const url = `https://lotteryexplorer.com/en/${SOURCES[game.id]}/winning-numbers/${page > 1 ? `?page=${page}` : ''}`;
+  const response = await fetch(url, { headers: { 'User-Agent': 'lotto-results-bot' } });
   if (!response.ok) throw new Error(`Results page returned ${response.status}.`);
   const found = parseResultsPage(await response.text());
   if (!found.length) throw new Error('No results found on the page; its layout may have changed.');
   return found;
 }
 
+// An empty history is filled back to the game's start date; later runs read one page.
+async function fetchFromPage(backfill) {
+  const found = [];
+  for (let page = 1; page <= 10; page++) {
+    found.push(...(await fetchPage(page)));
+    if (!backfill || found.at(-1).date <= game.start) break;
+  }
+  return found;
+}
+
 // Uses the Lottizen API when a key is set, otherwise the public results page.
-async function fetchDraws(from) {
+async function fetchDraws(backfill) {
   const key = process.env.RAPIDAPI_KEY;
-  if (!key) return fetchFromPage();
+  if (!key || game.id !== 'lottomax') return fetchFromPage(backfill);
   const base = process.env.LOTTIZEN_API_URL || 'https://lottizen.com/api/v1';
   const headers = { 'X-RapidAPI-Key': key };
   if (process.env.RAPIDAPI_HOST) headers['X-RapidAPI-Host'] = process.env.RAPIDAPI_HOST;
-  const response = await fetch(`${base}/games/lotto-max/draws?from=${from}&limit=500`, { headers });
+  const response = await fetch(`${base}/games/lotto-max/draws?from=${game.start}&limit=500`, { headers });
   if (!response.ok) throw new Error(`Results API returned ${response.status}.`);
   const { data } = await response.json();
   if (!Array.isArray(data)) throw new Error('Results API response has no data list.');
@@ -112,7 +125,7 @@ function manualDraw(args, existing) {
   const draw = { date };
   if (args.numbers?.trim()) {
     const lines = parseLines(args.numbers);
-    if (lines.length !== 1) throw new Error('Winning numbers must be a single line of 7.');
+    if (lines.length !== 1) throw new Error(`Winning numbers must be a single line of ${PICK}.`);
     draw.numbers = lines[0];
   } else if (!existing.some((d) => d.date === date)) {
     throw new Error('A new draw needs its winning numbers and bonus.');
@@ -124,10 +137,19 @@ function manualDraw(args, existing) {
   return draw;
 }
 
+async function save(args, incoming) {
+  const draws = JSON.parse(await readFile(fileFor(), 'utf8'));
+  const next = format(merge(draws, incoming(draws), { replace: args.replace }));
+  if (next === format(draws)) return console.log(`${game.name}: no changes.`);
+  await writeFile(fileFor(), next);
+  console.log(`${game.name}: saved.`);
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      game: { type: 'string', default: process.env.INPUT_GAME || 'lottomax' },
       date: { type: 'string', default: process.env.INPUT_DATE },
       numbers: { type: 'string', default: process.env.INPUT_NUMBERS },
       bonus: { type: 'string', default: process.env.INPUT_BONUS },
@@ -136,19 +158,24 @@ async function main() {
       replace: { type: 'boolean', default: process.env.INPUT_REPLACE === 'true' },
     },
   });
-  const draws = JSON.parse(await readFile(FILE, 'utf8'));
-  let incoming;
-  if (positionals[0] === 'add') incoming = [manualDraw(values, draws)];
-  else if (positionals[0] === 'fetch') {
-    const known = new Set(draws.map((d) => d.date));
-    // Ask from the start of the 1-52 pool so that skipped dates are filled in too.
-    incoming = (await fetchDraws('2026-04-14')).filter((d) => d.date >= '2026-04-14' && !known.has(d.date));
-  } else throw new Error('Use "fetch" or "add".');
-
-  const next = format(merge(draws, incoming, { replace: values.replace }));
-  if (next === format(draws)) return console.log('No changes.');
-  await writeFile(FILE, next);
-  console.log(`Saved ${incoming.map((d) => d.date).join(', ')}.`);
+  if (positionals[0] === 'add') {
+    useGame(values.game);
+    return save(values, (draws) => [manualDraw(values, draws)]);
+  }
+  if (positionals[0] !== 'fetch') throw new Error('Use "fetch" or "add".');
+  // Every game is fetched; one failing source must not stop the other.
+  for (const id of Object.keys(GAMES)) {
+    useGame(id);
+    try {
+      const have = JSON.parse(await readFile(fileFor(), 'utf8'));
+      const known = new Set(have.map((d) => d.date));
+      const found = await fetchDraws(!have.length);
+      await save(values, () => found.filter((d) => d.date >= game.start && !known.has(d.date)));
+    } catch (error) {
+      console.error(`${game.name}: ${error.message}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

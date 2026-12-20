@@ -1,7 +1,9 @@
 import { POOL, PICK } from './combinations.js';
-import { STRATEGIES, seeded } from './strategies.js';
+import { game } from './game.js';
+import { activeStrategies, seeded } from './strategies.js';
 
-export const CHANCE_HITS = (PICK * PICK) / POOL; // about 0.94
+// Average matches by pure chance: about 0.94 for Lotto Max.
+export const chanceHits = () => (PICK * PICK) / POOL;
 const LEARNING_RATE = 0.15;
 const MIN_WEIGHT = 0.1;
 
@@ -26,9 +28,11 @@ export function matches(line, numbers) {
 }
 
 function evaluate(history, date, weights) {
-  const each = STRATEGIES.map((s) => {
+  const each = activeStrategies().map((s) => {
     const scores = normalise(s.run(history, date));
-    return { id: s.id, scores, picks: topNumbers(scores, `${s.id}:${date}`) };
+    // A method with nothing to go on picks nothing, rather than random numbers under its name.
+    const picks = scores.some((v) => v > 0) ? topNumbers(scores, `${s.id}:${date}`) : [];
+    return { id: s.id, scores, picks };
   });
   const total = scores52(each, weights);
   const line = topNumbers(total, `line:${date}`);
@@ -36,7 +40,8 @@ function evaluate(history, date, weights) {
   const reasons = Object.fromEntries(
     line.map((n) => [n, each.filter((e) => e.picks.includes(n)).map((e) => e.id)]),
   );
-  return { line, reasons, each, picks };
+  const scores = Object.fromEntries(each.map((e) => [e.id, e.scores]));
+  return { line, reasons, each, picks, scores };
 }
 
 function scores52(each, weights) {
@@ -47,7 +52,7 @@ function learn(weights, each, numbers) {
   const next = {};
   for (const e of each) {
     const hits = matches(e.picks, numbers).length;
-    next[e.id] = weights[e.id] * Math.exp(LEARNING_RATE * (hits - CHANCE_HITS));
+    next[e.id] = e.picks.length ? weights[e.id] * Math.exp(LEARNING_RATE * (hits - chanceHits())) : weights[e.id];
   }
   const average = Object.values(next).reduce((a, b) => a + b, 0) / each.length;
   for (const id in next) next[id] = Math.max(MIN_WEIGHT, next[id] / average);
@@ -61,15 +66,16 @@ export function baselineLine(date) {
 // Walks the draws oldest first; every step is predicted from earlier draws only.
 export function replay(draws) {
   const sorted = [...draws].sort((a, b) => a.date.localeCompare(b.date));
-  let weights = Object.fromEntries(STRATEGIES.map((s) => [s.id, 1]));
+  let weights = Object.fromEntries(activeStrategies().map((s) => [s.id, 1]));
   const steps = sorted.map((draw, i) => {
-    const { line, reasons, each, picks } = evaluate(sorted.slice(0, i), draw.date, weights);
+    const { line, reasons, each, picks, scores } = evaluate(sorted.slice(0, i), draw.date, weights);
     const before = weights;
     weights = learn(weights, each, draw.numbers);
     return {
       draw,
       line,
       picks,
+      scores,
       reasons,
       matched: matches(line, draw.numbers),
       baseline: matches(baselineLine(draw.date), draw.numbers),
@@ -83,20 +89,20 @@ export function replay(draws) {
 export function predict(draws, date) {
   const earlier = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
   const { weights } = replay(earlier);
-  const { line, reasons, picks } = evaluate(earlier, date, weights);
-  return { date, line, picks, reasons, weights, usedDraws: earlier.length };
+  const { line, reasons, picks, scores } = evaluate(earlier, date, weights);
+  return { date, line, picks, scores, reasons, weights, usedDraws: earlier.length };
 }
 
 const addDays = (date, days) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 
-export const isDrawDay = (date) => [2, 5].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+export const isDrawDay = (date) => game.days.includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 
 export function torontoToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(now);
 }
 
-// The next Tuesday or Friday to play, and past draw dates with no result yet.
+// The next draw day to play, and past draw dates with no result yet.
 export function upcoming(draws, today) {
   const known = new Set(draws.map((d) => d.date));
   const sorted = [...known].sort();

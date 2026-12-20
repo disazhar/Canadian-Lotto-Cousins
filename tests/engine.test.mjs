@@ -51,7 +51,7 @@ test('upcoming picks the next draw day and lists missing results', () => {
 
 test('pattern tests return probabilities', () => {
   const results = tests(draws);
-  assert.equal(results.length, 5);
+  assert.equal(results.length, 6);
   for (const r of results) assert.ok(r.p >= 0 && r.p <= 1, r.name);
   assert.deepEqual(tests(draws.slice(0, 3)), []);
 });

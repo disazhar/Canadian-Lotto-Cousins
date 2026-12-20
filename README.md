@@ -6,6 +6,12 @@ One 7-number line (1-52) for each Tuesday and Friday Lotto Max draw.
 
 **Generate** shows six lines (the blended engine and five draw-to-draw rules) and highlights the one with the best past record. **Check** shows how those lines would have done on any past draw, and the record of every logic. **Results** holds the winning numbers and the Update button.
 
+## Games
+Lotto Max (7 of 52, Tuesday and Friday) and Ontario 49 (6 of 49, Wednesday and Saturday). Besides the draw-to-draw rules, a **built strategy** mixes two or three methods and keeps the best mix so far.
+
+## MaxMillions and MAXPLUS
+In **Results** (admin), save a free [Gemini key](https://aistudio.google.com/apikey), upload screenshots, correct any misread numbers, then check or save them.
+
 ## Passwords
 Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with friends; the admin password also shows the admin tools. This only locks the screen: the site's files are public.
 
