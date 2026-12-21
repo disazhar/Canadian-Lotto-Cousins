@@ -103,7 +103,7 @@
     <section id="generate">
       <h2 id="nextTitle"></h2>
       <p id="stale" class="warning" hidden></p>
-      <div class="deal-row"><button id="deal" class="action">Generate my numbers</button><button id="own" class="action">Generate my own number</button></div>
+      <div class="deal-row"><button id="deal" class="action">Generate my numbers</button><button id="own" class="action">Auto generate my number</button></div>
       <p id="shapeNote" class="small"></p>
       <div id="ownOut" aria-live="polite"></div>
       <div id="picks" aria-live="polite"></div>
@@ -112,6 +112,7 @@
         <p id="comboInfo"></p>
         <ul id="reasons"></ul>
       </div>
+      <div id="ownHistory"></div>
     </section>
 
     <section id="results" hidden>
@@ -184,7 +185,8 @@
       <div id="checkLines" aria-live="polite"></div>
 
       <h3>Check your own line</h3>
-      <label><span id="yourLabel">Your numbers</span> <input id="checkLine" inputmode="numeric"></label>
+      <p id="yourLabel"></p>
+      <div id="checkLine" class="num-boxes"></div>
       <button id="runCheck" class="action">Check my line</button>
       <div id="checkOut" aria-live="polite"></div>
     </section>

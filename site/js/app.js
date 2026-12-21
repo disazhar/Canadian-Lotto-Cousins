@@ -11,7 +11,7 @@ import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
 import { setupPasswords, setupSettings } from './settings.js';
-import { savedToken } from './store.js';
+import { addOwnNumber, ownNumbers, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -118,6 +118,7 @@ function setupGenerate(draws) {
     $('dealInfo').hidden = false;
   };
   $('ownOut').replaceChildren();
+  drawOwnHistory();
   $('own').onclick = () => {
     $('ownOut').replaceChildren(el('p', 'Working\u2026'));
     setTimeout(() => {
@@ -127,6 +128,8 @@ function setupGenerate(draws) {
         const skip = new Set([...lineKeys(current), ...lineKeys(logicLines)]);
         const line = randomLine(skip);
         if (!line) throw new Error('no line could be made');
+        addOwnNumber(game.id, { line, date });
+        drawOwnHistory();
         $('ownOut').replaceChildren(
           lineBox('My own number', 'A new random line each time. It skips the logic lines, past winners and rare shapes, and has the same chance as any other line.', line, [], false, date),
         );
@@ -403,6 +406,40 @@ function linesBefore(date) {
   return earlier.get(date);
 }
 
+// One small box per number: two digits at most, and nothing above the highest number in the game.
+const boxes = () => [...$('checkLine').querySelectorAll('input')];
+const ownLine = () => boxes().map((b) => b.value).filter(Boolean).map(Number);
+function buildBoxes() {
+  const make = (index) => {
+    const box = document.createElement('input');
+    box.type = 'text';
+    box.inputMode = 'numeric';
+    box.maxLength = 2;
+    box.autocomplete = 'off';
+    box.className = 'num-box';
+    box.setAttribute('aria-label', `Number ${index + 1}`);
+    box.oninput = () => {
+      let digits = box.value.replace(/\D/g, '').slice(0, 2);
+      if (Number(digits) > POOL) digits = digits.slice(0, 1);
+      box.value = digits;
+      const last = index === PICK - 1;
+      // Two digits, or one that cannot start a bigger number, moves on.
+      if (digits && !last && (digits.length === 2 || Number(digits) * 10 > POOL)) boxes()[index + 1].focus();
+    };
+    box.onkeydown = (event) => {
+      if (event.key === 'Backspace' && !box.value && index) boxes()[index - 1].focus();
+    };
+    box.onpaste = (event) => {
+      const numbers = (event.clipboardData.getData('text').match(/\d+/g) ?? []).slice(0, PICK - index);
+      if (numbers.length < 2) return;
+      event.preventDefault();
+      numbers.forEach((n, i) => (boxes()[index + i].value = Number(n) <= POOL ? String(Number(n)) : ''));
+    };
+    return box;
+  };
+  $('checkLine').replaceChildren(...Array.from({ length: PICK }, (_, i) => make(i)));
+}
+
 function setupCheck(draws) {
   if (!draws.length) return;
   earlier.clear();
@@ -431,11 +468,11 @@ function setupCheck(draws) {
       }
     }, 30);
   });
-  $('checkLine').value = '';
+  buildBoxes();
   $('checkLines').replaceChildren();
   $('checkOut').replaceChildren();
   $('runCheck').onclick = () => {
-    const line = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
+    const line = ownLine();
     if (!validLine(line)) {
       $('checkOut').replaceChildren(el('p', `Enter ${PICK} different numbers from 1 to ${POOL}.`, 'warning'));
       return;
@@ -530,17 +567,36 @@ function setupScore(steps, weights) {
   );
 }
 
+function shareButton(numbers, date) {
+  const share = el('button', 'Share on WhatsApp');
+  share.type = 'button';
+  share.onclick = () => {
+    const text = `My numbers for ${game.name} on ${longDate(date)}: ${numbers.join(', ')}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  };
+  return share;
+}
+
+// Every number made with the auto button since sign-in, newest first.
+function drawOwnHistory() {
+  const list = ownNumbers(game.id);
+  if (!list.length) return $('ownHistory').replaceChildren();
+  $('ownHistory').replaceChildren(
+    el('h3', `My numbers this session (${list.length})`),
+    el('p', 'They stay until you press Lock. Share any of them again.', 'small'),
+    ...list.map((entry) => {
+      const row = el('div', undefined, 'own-row');
+      row.append(el('strong', entry.line.join(' \u00b7 ')), el('span', `for ${longDate(entry.date)}`, 'small'), shareButton(entry.line, entry.date));
+      return row;
+    }),
+  );
+}
+
 function lineBox(title, note, numbers, winning = [], top = false, shareDate = '') {
   const box = el('div', undefined, `line-box${top ? ' top' : ''}`);
   box.append(el('strong', title), el('span', note, 'small'), hand(numbers, winning, true));
   if (shareDate) {
-    const share = el('button', 'Share on WhatsApp');
-    share.type = 'button';
-    share.onclick = () => {
-      const text = `My numbers for ${game.name} on ${longDate(shareDate)}: ${numbers.join(', ')}`;
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-    };
-    box.append(share);
+    box.append(shareButton(numbers, shareDate));
   }
   return box;
 }
@@ -671,7 +727,7 @@ function linesFor(date) {
     .filter((l) => l.eligible)
     .map((l) => ({ name: l.name, line: l.history.find((h) => h.draw.date === date)?.line }))
     .filter((l) => l.line);
-  const own = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
+  const own = ownLine();
   if (validLine(own)) lines.push({ name: 'Your own line', line: own });
   if (!lines.length) lines.push({ name: 'Blended engine', line: replay(recent).steps.find((s) => s.draw.date === date).line });
   return lines;

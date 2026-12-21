@@ -1,6 +1,6 @@
 // Front page: verses, password, Bismillah, then the choice of game.
 import { isLocked, openKeys, roleFor } from './access.js';
-import { forgetCousinsPassword, forgetGeminiKey, forgetToken, saveCousinsPassword, saveGeminiKey, saveToken } from './store.js';
+import { forgetCousinsPassword, forgetGeminiKey, forgetToken, saveCousinsPassword, saveGeminiKey, saveToken, clearOwnNumbers } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE_KEY = 'luckyCousins.role';
@@ -160,6 +160,7 @@ export async function startGate(openGame) {
   $('lock').onclick = () => {
     if (config.keys) forgetKeys();
     session((s) => s.removeItem(ROLE_KEY));
+    clearOwnNumbers();
     show('gate');
     restart();
   };
