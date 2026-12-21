@@ -32,6 +32,9 @@ on:
       replace:
         description: 'Correct an existing result'
         type: boolean
+      access:
+        description: 'New password file (sent by the Settings page)'
+        type: string
 
 jobs:
   update:
@@ -59,8 +62,13 @@ jobs:
           INPUT_MAXPLUS: ${{ inputs.maxplus }}
           INPUT_REPLACE: ${{ inputs.replace }}
         run: node scripts/update-draws.mjs add
+      - name: Save new passwords
+        if: github.event_name == 'workflow_dispatch' && inputs.access != ''
+        env:
+          INPUT_ACCESS: ${{ inputs.access }}
+        run: node scripts/save-access.mjs
       - name: Fetch new results
-        if: github.event_name != 'workflow_dispatch' || inputs.date == ''
+        if: github.event_name != 'workflow_dispatch' || (inputs.date == '' && inputs.access == '')
         # A source outage must not stop a code change from being published.
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
@@ -75,7 +83,7 @@ jobs:
         if: "!cancelled() && steps.test.outcome == 'success'"
         id: commit
         env:
-          MANUAL_DATE: ${{ inputs.date }}
+          MANUAL_DATE: ${{ inputs.date }}${{ inputs.access != '' && 'access' || '' }}
         run: |
           git diff --quiet site/data && exit 0
           git config user.name "github-actions[bot]"

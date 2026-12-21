@@ -1,7 +1,7 @@
 import { POOL, PICK } from './combinations.js';
 import { game } from './game.js';
 import { activeStrategies, seeded } from './strategies.js';
-import { chooseLine } from './shapes.js';
+import { avoiding, chooseLine, lineKeys } from './shapes.js';
 
 // Average matches by pure chance: about 0.94 for Lotto Max.
 export const chanceHits = () => (PICK * PICK) / POOL;
@@ -89,10 +89,11 @@ export function replay(draws) {
   return { steps, weights };
 }
 
-export function predict(draws, date) {
+// `older` are earlier winners outside `draws`; they are only skipped, never learned from.
+export function predict(draws, date, older = []) {
   const earlier = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
   const { weights } = replay(earlier);
-  const { line, reasons, picks, scores } = evaluate(earlier, date, weights);
+  const { line, reasons, picks, scores } = avoiding(lineKeys([...older, ...earlier]), () => evaluate(earlier, date, weights));
   return { date, line, picks, scores, reasons, weights, usedDraws: earlier.length };
 }
 
@@ -110,7 +111,8 @@ export function upcoming(draws, today) {
   const known = new Set(draws.map((d) => d.date));
   const sorted = [...known].sort();
   const missing = [];
-  for (let day = sorted[0] ?? today; day < today; day = addDays(day, 1)) {
+  // Only recent gaps matter: older ones are holes in the source and cannot be filled.
+  for (let day = [sorted[0] ?? today, addDays(today, -30)].sort().at(-1); day < today; day = addDays(day, 1)) {
     if (isDrawDay(day) && !known.has(day)) missing.push(day);
   }
   let date = today;

@@ -40,6 +40,7 @@ h2 { margin-top: 0; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--grid); vertical-align: top; }
 .scroll { overflow-x: auto; }
+.tall { max-height: 26rem; overflow-y: auto; }
 #resultsTable td, #logicTable td { white-space: nowrap; }
 label { display: block; margin-bottom: .75rem; }
 input, select { font: inherit; padding: .4rem; border: 1px solid #c9c8c3; border-radius: 6px; }
@@ -71,6 +72,7 @@ input { width: 100%; display: block; }
 #gateForm label { max-width: 18rem; margin: 0 auto .75rem; }
 .verses figure { margin: 1rem 0; padding: 1rem; background: var(--panel); color: var(--ink); border-radius: 12px; }
 #sound { margin-top: 1rem; }
+.panel { background: var(--panel); color: var(--ink); border-radius: 12px; padding: 1rem; text-align: left; }
 .verses blockquote { margin: .25rem 0; }
 .verses figcaption { font-size: .85rem; color: var(--muted); display: flex; gap: .5rem; justify-content: center; align-items: center; flex-wrap: wrap; }
 .choices { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin: 1.5rem 0; }

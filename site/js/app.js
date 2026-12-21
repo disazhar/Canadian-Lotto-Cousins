@@ -2,18 +2,23 @@ import { POOL, PICK, TOTAL, rank } from './combinations.js';
 import { game, useGame } from './game.js';
 import { STRATEGIES, activeStrategies } from './strategies.js';
 import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './engine.js';
-import { SHAPES, isTypical, measure } from './shapes.js';
+import { SHAPES, isTypical, lineKeys, measure } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
-import { setupSettings } from './settings.js';
+import { setupPasswords, setupSettings } from './settings.js';
 import { savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
 let shapeData = null;
+// The engine replays every draw it learns from, so it works on the latest ones; statistics use them all.
+const WINDOW = 150;
+let recent = [];
+// Winners before the engine's window: not learned from, but still skipped for the next draw.
+const olderDraws = () => current.slice(0, Math.max(0, current.length - recent.length));
 const fmt = (n) => n.toLocaleString('en-CA');
 const longDate = (d) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -49,7 +54,7 @@ function row(cells, tag = 'td') {
 // Shared by Generate and Rule finder; ranking is slow enough to do only once per data set.
 let comparison = null;
 function compareFor(draws) {
-  comparison ??= compare(draws, upcoming(draws, torontoToday()).date);
+  comparison ??= compare(draws, upcoming(draws, torontoToday()).date, olderDraws());
   return comparison;
 }
 
@@ -90,7 +95,7 @@ function setupGenerate(draws) {
   $('picks').replaceChildren();
   $('dealInfo').hidden = true;
   const show = () => {
-    const result = predict(draws, date);
+    const result = predict(draws, date, olderDraws());
     const found = compareFor(draws);
     if (found.scoredDraws) {
       $('picks').replaceChildren(
@@ -301,8 +306,44 @@ function setupShapes(draws) {
     row(['Any shape the generator avoids', '', fmt(counted.avoided), share(counted.avoided), avoided, expected(counted.avoided)]),
   );
   $('shapeNote').textContent =
-    `Lines skip shapes that rarely turn up: three in a row, all odd or all even, all in one half, starting 1, 2, ending with the two highest numbers, or a sum in the outer 10%. ` +
+    `Lines skip shapes that rarely turn up: three in a row, all odd or all even, all in one half, starting 1, 2, ending with the two highest numbers, only numbers 31 or under, or a sum in the outer 10%. ` +
     `That leaves out ${share(counted.avoided)} of all ${fmt(counted.total)} lines. Every line still has the same chance of winning, so this does not improve your odds.`;
+}
+
+// How many lines the generator really chooses from, and whether winning lines ever repeat.
+function setupAbout(draws) {
+  const counted = shapeData?.[game.id];
+  if (!counted || !draws.length) return;
+  const percent = (n) => `${((n / counted.total) * 100).toFixed(2)}%`;
+  const winners = lineKeys(draws);
+  // Winners that a shape rule already skips are not counted twice.
+  const openWinners = [...winners].filter((key) => isTypical(key.split(',').map(Number))).length;
+  const left = counted.total - counted.avoided - openWinners;
+  $('skipIntro').textContent =
+    `Lines are chosen from ${fmt(left)} of the ${fmt(counted.total)} possible lines. ` +
+    `${percent(counted.total - left)} are skipped. This does not change anyone's chance of winning: it only narrows the choice.`;
+  $('skipTable').replaceChildren(
+    row(['', 'Lines', 'Share'], 'th'),
+    row(['All possible lines', fmt(counted.total), '100%']),
+    row(['Skipped for their shape', fmt(counted.avoided), percent(counted.avoided)]),
+    row([`Skipped because they already won (${winners.size} different winning lines so far)`, fmt(openWinners), percent(openWinners)]),
+    row(['Lines left to choose from', fmt(left), percent(left)]),
+  );
+  $('skipShapes').replaceChildren(
+    row(['Shape that is skipped', 'Lines', 'Share'], 'th'),
+    ...SHAPES.filter((s) => s.avoid).map((s) => row([s.label, fmt(counted.counts[s.id]), percent(counted.counts[s.id])])),
+  );
+  $('researchNote').textContent =
+    game.id === 'on49' && draws.length > 2000
+      ? 'Checked on 21 December 2026 over all 2,998 scored Ontario 49 draws since 1997: the best of 26 logics (Neighbours and repeats) was +1.7 standard errors from chance, which is what luck alone gives for the best of that many. The blended engine was +0.1, and the logic that looked best over the last 180 draws (Combination position, +3.3) was +0.7 over the whole history. Nothing beat chance.'
+      : '';
+  const repeats = draws.length - winners.size;
+  const expected = (draws.length * (draws.length - 1)) / 2 / counted.total;
+  $('repeatInfo').textContent =
+    `${draws.length} winning lines so far: ${winners.size} different, ${repeats ? `so ${repeats} came up again` : 'none came up again'}. ` +
+    `By chance alone, ${expected < 0.01 ? 'essentially no repeated pairs' : `about ${expected.toFixed(2)} repeated ${expected >= 1.5 ? 'pairs' : 'pair'}`} would be expected among that many draws` +
+    `${expected < 0.05 ? ', so there are far too few draws to say anything' : ''}. ` +
+    `Each draw is independent, so a line that already won is exactly as likely next time as any other. Skipping the ${fmt(openWinners)} winners removes only ${percent(openWinners)} of the lines.`;
 }
 
 function extraPrizes(draw, line) {
@@ -347,16 +388,19 @@ function setupCheck(draws, steps) {
 
 // The winning numbers for the chosen draw, then every line that existed before it.
 function renderCheck() {
-  if (!current?.length) return;
-  const found = compareFor(current);
+  if (!recent.length) {
+    $('ruleWindow').textContent = 'There are no results yet.';
+    return;
+  }
+  const found = compareFor(recent);
   const chosen = $('checkDate').value;
-  const draw = current.find((d) => d.date === chosen);
+  const draw = recent.find((d) => d.date === chosen);
   const then = found.logics
     .filter((l) => l.shown)
     .map((l) => ({ name: l.name, past: l.history.find((h) => h.draw.date === chosen) }))
     .filter((l) => l.past);
   // Draws too early to rank rules still have an engine line.
-  if (!then.length) then.push({ name: 'Blended engine', past: replay(current).steps.find((s) => s.draw.date === chosen) });
+  if (!then.length) then.push({ name: 'Blended engine', past: replay(recent).steps.find((s) => s.draw.date === chosen) });
 
   $('checkLines').replaceChildren(
     lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
@@ -372,7 +416,10 @@ function renderCheck() {
 }
 
 function renderLogicTable({ logics, scoredDraws }) {
-  if (!scoredDraws) return;
+  if (!scoredDraws) {
+    $('ruleWindow').textContent = 'Logics are ranked once there are 20 earlier draws.';
+    return;
+  }
   const tried = logics.filter((l) => l.eligible).length;
   $('ruleWindow').textContent =
     `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${chanceHits().toFixed(2)}. ` +
@@ -430,31 +477,38 @@ function openCheck() {
   if (checkDrawn || !current) return;
   checkDrawn = true;
   $('checkLines').replaceChildren(el('p', 'Working\u2026'));
+  $('ruleWindow').textContent = 'Working\u2026';
   setTimeout(() => {
     try {
       renderCheck();
     } catch (error) {
       $('checkLines').replaceChildren(el('p', `Could not check: ${error.message}`, 'warning'));
+      $('ruleWindow').textContent = `Could not check: ${error.message}`;
     }
   }, 30);
 }
 
 function render(draws) {
   current = draws;
+  recent = draws.slice(-WINDOW);
   comparison = null;
   checkDrawn = false;
-  const { steps, weights } = replay(draws);
+  const { steps, weights } = replay(recent);
+  $('since').textContent = draws.length
+    ? `${draws.length} draws since ${longDate(draws[0].date)}${draws.length > WINDOW ? `; the engine learns from the latest ${WINDOW}` : ''}.`
+    : '';
   setupResults(draws);
-  setupGenerate(draws);
+  setupGenerate(recent);
   setupReplay(steps);
   setupPatterns(draws);
-  setupCheck(draws, steps);
+  setupCheck(recent, steps);
   setupScore(steps, weights);
   setupShapes(draws);
+  setupAbout(draws);
   const chosen = $('extraDate').value;
-  $('extraDate').replaceChildren(...[...draws].reverse().map((d) => new Option(d.date, d.date)));
-  if (draws.some((d) => d.date === chosen)) $('extraDate').value = chosen;
-  if (!$('check').hidden) openCheck();
+  $('extraDate').replaceChildren(...[...recent].reverse().map((d) => new Option(d.date, d.date)));
+  if (recent.some((d) => d.date === chosen)) $('extraDate').value = chosen;
+  if (!$('check').hidden || !$('about').hidden) openCheck();
 }
 
 // The repository copy changes as soon as a result is saved, before the site is republished.
@@ -521,7 +575,7 @@ $('tabs').addEventListener('click', (event) => {
   for (const button of $('tabs').children) button.setAttribute('aria-selected', String(button.dataset.tab === tab));
   for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== tab;
   $('tooltip').hidden = true;
-  if (tab === 'check') openCheck();
+  if (tab === 'check' || tab === 'about') openCheck();
 });
 
 function describeGame() {
@@ -538,13 +592,13 @@ function describeGame() {
 
 // Every line that existed before a draw, for checking a screenshot against it.
 function linesFor(date) {
-  const lines = compareFor(current).logics
+  const lines = compareFor(recent).logics
     .filter((l) => l.eligible)
     .map((l) => ({ name: l.name, line: l.history.find((h) => h.draw.date === date)?.line }))
     .filter((l) => l.line);
   const own = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
   if (validLine(own)) lines.push({ name: 'Your own line', line: own });
-  if (!lines.length) lines.push({ name: 'Blended engine', line: replay(current).steps.find((s) => s.draw.date === date).line });
+  if (!lines.length) lines.push({ name: 'Blended engine', line: replay(recent).steps.find((s) => s.draw.date === date).line });
   return lines;
 }
 
@@ -579,4 +633,5 @@ async function reload() {
 
 const extrasPanel = setupExtras({ linesFor, reload });
 setupSettings();
+setupPasswords();
 startGate(openGame);

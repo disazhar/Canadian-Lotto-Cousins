@@ -1,7 +1,7 @@
 // Builds new strategies by mixing two or three methods, and keeps whichever has done best so far.
 import { POOL, PICK } from './combinations.js';
 import { STRATEGIES, activeStrategies, seeded } from './strategies.js';
-import { chooseLine } from './shapes.js';
+import { avoiding, chooseLine, lineKeys } from './shapes.js';
 
 const WARM_UP = 10;
 
@@ -36,7 +36,7 @@ const tieFor = (date) => {
 
 // `steps` come from replay(); `today` holds the method scores for `date`.
 // `history[i]` is the line that would have been shown before steps[from + i].
-export function buildStrategy(steps, today, date, from) {
+export function buildStrategy(steps, today, date, from, older = []) {
   const all = mixes();
   const hits = new Array(all.length).fill(0);
   const withData = (scores) => new Set(Object.keys(scores).filter((id) => scores[id].some((v) => v > 0)));
@@ -68,5 +68,6 @@ export function buildStrategy(steps, today, date, from) {
     });
   });
   const mix = best(today);
-  return { history, line: lineFor(mix, today, tieFor(date), true), name: mixName(mix), tried: all.length };
+  const line = avoiding(lineKeys([...older, ...steps.map((s) => s.draw)]), () => lineFor(mix, today, tieFor(date), true));
+  return { history, line, name: mixName(mix), tried: all.length };
 }

@@ -34,7 +34,45 @@
       <button id="openLotto" class="choice"><img src="img/lotto-max.webp" alt="" width="160" height="160"><span>Lotto Max</span></button>
       <button id="openOntario" class="choice"><img src="img/ontario-49.png" alt="" width="160" height="160"><span>Ontario 49</span></button>
     </div>
-    <button id="lock">Lock</button>
+    <p>
+      <button id="openSettings" class="admin-only" type="button">Settings</button>
+      <button id="lock" type="button">Lock</button>
+    </p>
+  </div>
+
+  <div id="settingsPage" class="front" hidden>
+    <h1>Settings</h1>
+    <p><button id="settingsBack" type="button">← All games</button></p>
+    <div class="panel">
+      <h3>Admin keys</h3>
+      <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
+      <div class="key">
+        <h4>GitHub token</h4>
+        <p>Saved key: <code id="tokenValue"></code> <button id="tokenShow" type="button">Show</button></p>
+        <p id="tokenInfo" class="small" role="status"></p>
+        <p class="small">Lets Update results and Save for everyone start the results workflow on GitHub.</p>
+        <label>Replace with a new token <input id="tokenInput" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="tokenSave" type="button">Save</button>
+        <button id="tokenForget" type="button">Forget</button>
+      </div>
+      <div class="key">
+        <h4>Gemini key</h4>
+        <p>Saved key: <code id="geminiValue"></code> <button id="geminiShow" type="button">Show</button></p>
+        <p id="geminiInfo" class="small" role="status"></p>
+        <p class="small">Reads the MaxMillions and MAXPLUS screenshots.</p>
+        <label>Replace with a new key <input id="geminiInput" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="geminiSave" type="button">Save</button>
+        <button id="geminiForget" type="button">Forget</button>
+      </div>
+
+      <h3>Passwords</h3>
+      <p class="small">The password for cousins lets them in without the admin tools. Leave a box empty to keep that password. The change reaches everyone in about a minute. It needs the GitHub token above.</p>
+      <label>Your current admin password <input id="pwCurrent" type="password" autocomplete="current-password"></label>
+      <label>New cousins password (8 or more characters) <input id="pwFriend" type="password" autocomplete="new-password"></label>
+      <label>New admin password (14 or more characters when keys are saved) <input id="pwAdmin" type="password" autocomplete="new-password"></label>
+      <button id="pwSave" class="action" type="button">Change passwords</button>
+      <p id="pwInfo" class="small" role="status"></p>
+    </div>
   </div>
 
   <div id="app" hidden>
@@ -53,7 +91,7 @@
     <button data-tab="patterns">Patterns</button>
     <button data-tab="check">Check</button>
     <button data-tab="score">Scoreboard</button>
-    <button data-tab="settings" class="admin-only">Settings</button>
+    <button data-tab="about">About</button>
   </nav>
 
   <main>
@@ -102,7 +140,7 @@
         <ul id="extraResult"></ul>
       </div>
       <h3>All results</h3>
-      <div class="scroll"><table id="resultsTable"></table></div>
+      <div class="scroll tall"><table id="resultsTable"></table></div>
     </section>
 
     <section id="replay" hidden>
@@ -129,7 +167,7 @@
       <div class="scroll"><table id="shapeTable"></table></div>
       <details>
         <summary>All draws with position and jump</summary>
-        <div class="scroll"><table id="positionTable"></table></div>
+        <div class="scroll tall"><table id="positionTable"></table></div>
       </details>
     </section>
 
@@ -143,10 +181,6 @@
       <label><span id="yourLabel">Your numbers</span> <input id="checkLine" inputmode="numeric"></label>
       <button id="runCheck" class="action">Check my line</button>
       <div id="checkOut" aria-live="polite"></div>
-
-      <h3>Which logic has been working?</h3>
-      <p id="ruleWindow" class="small"></p>
-      <div class="scroll"><table id="logicTable"></table></div>
     </section>
 
     <section id="score" hidden>
@@ -156,28 +190,21 @@
       <p class="small">1 is average. A higher weight means the method matched more often lately, which can be luck.</p>
       <table id="weightTable"></table>
     </section>
-    <section id="settings" class="admin-only" hidden>
-      <h2>Settings</h2>
-      <h3>Admin keys</h3>
-      <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
-      <div class="key">
-        <h4>GitHub token</h4>
-        <p>Saved key: <code id="tokenValue"></code> <button id="tokenShow" type="button">Show</button></p>
-        <p id="tokenInfo" class="small" role="status"></p>
-        <p class="small">Lets Update results and Save for everyone start the results workflow on GitHub.</p>
-        <label>Replace with a new token <input id="tokenInput" type="password" autocomplete="off" spellcheck="false"></label>
-        <button id="tokenSave" type="button">Save</button>
-        <button id="tokenForget" type="button">Forget</button>
-      </div>
-      <div class="key">
-        <h4>Gemini key</h4>
-        <p>Saved key: <code id="geminiValue"></code> <button id="geminiShow" type="button">Show</button></p>
-        <p id="geminiInfo" class="small" role="status"></p>
-        <p class="small">Reads the MaxMillions and MAXPLUS screenshots.</p>
-        <label>Replace with a new key <input id="geminiInput" type="password" autocomplete="off" spellcheck="false"></label>
-        <button id="geminiSave" type="button">Save</button>
-        <button id="geminiForget" type="button">Forget</button>
-      </div>
+    <section id="about" hidden>
+      <h2>About this page</h2>
+      <h3>How many lines we choose from</h3>
+      <p id="skipIntro"></p>
+      <div class="scroll"><table id="skipTable"></table></div>
+      <p class="small">A line can have several of these shapes, so the shape counts below add up to more than the total skipped.</p>
+      <div class="scroll"><table id="skipShapes"></table></div>
+      <h3>Do winning lines repeat?</h3>
+      <p id="repeatInfo"></p>
+      <h3>Which logic has been working?</h3>
+      <p id="ruleWindow" class="small"></p>
+      <div class="scroll"><table id="logicTable"></table></div>
+      <p id="researchNote" class="small"></p>
+      <h3>What this page can and cannot do</h3>
+      <p>Draws are random, and every line has exactly the same chance of winning. The logics look for patterns, and so far none has done better than luck would. The skipped shapes and past winners only narrow the choice; they do not change anyone's odds.</p>
     </section>
   </main>
 

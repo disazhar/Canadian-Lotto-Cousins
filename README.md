@@ -12,11 +12,14 @@ Lotto Max (7 of 52, Tuesday and Friday) and Ontario 49 (6 of 49, Wednesday and S
 ## MaxMillions and MAXPLUS
 Admins keep the keys in **Settings** (a free [Gemini key](https://aistudio.google.com/apikey) and the GitHub token). In **Results**, add as many MaxMillions and MAXPLUS screenshots as you like, correct any misread numbers, then check or save them. The lines are saved with the draw, checked against your lines, and counted by one method. They are drawn separately from the main draw, so they cannot help predict it.
 
+## Ontario 49 history
+`site/data/ontario49.json` holds every draw from 1 October 1997 (3,018 draws), imported once from the results site. Rows that were clearly wrong were left out: a placeholder date, a Sunday, and three lines the source repeated 2 to 19 times. The engine learns from the latest 150 draws; statistics use them all.
+
 ## Unusual shapes
-Generated lines skip rare shapes (three in a row, all odd or all even, all in one half, 1 2 first, the two highest last, sum in the outer 10%). `node scripts/shape-counts.mjs` counts every possible line and writes `site/data/shapes.json`. Every line still has the same chance of winning.
+Generated lines skip rare shapes (three in a row, all odd or all even, all in one half, 1 2 first, the two highest last, only numbers 31 or under, sum in the outer 10%) and lines that have already won. `node scripts/shape-counts.mjs` counts every possible line and writes `site/data/shapes.json`. Every line still has the same chance of winning.
 
 ## Passwords
-Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with friends; the admin password also shows the admin tools. This only locks the screen: the site's files are public.
+Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with the cousins; the admin password also shows the admin tools and the Settings page, where both passwords can be changed later. This only locks the screen: the site's files are public.
 
 If `.env` holds `ADMIN_GITHUB_TOKEN` and `GEMINI_API_KEY`, the script also stores them in `access.json`, encrypted with the admin password (14+ characters). Signing in as admin then unlocks them on that device, and Lock removes them. Anyone can download that file and try passwords against it, so use a long passphrase. After changing a key or password, run the script again.
 

@@ -37,12 +37,12 @@ function ask(question) {
   });
 }
 
-const friend = await ask('Shared password for friends (8+ characters, typing is hidden): ');
+const friend = await ask('Password for cousins (8+ characters, typing is hidden): ');
 const admin = await ask(`Admin password (different, ${adminLength}+ characters${sealing ? ', it protects your keys' : ''}): `);
 reader.close();
 
 if (friend.length < 8 || admin.length < adminLength || friend === admin) {
-  console.error(`Friends need 8 or more characters, admin ${adminLength} or more, and they must differ. Nothing was changed.`);
+  console.error(`Cousins need 8 or more characters, admin ${adminLength} or more, and they must differ. Nothing was changed.`);
   process.exit(1);
 }
 const salt = randomBytes(16).toString('hex');

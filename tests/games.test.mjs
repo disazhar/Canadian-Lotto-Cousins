@@ -22,7 +22,7 @@ test('Ontario 49 has its own size, days, results and lines', async () => {
   assert.equal(parseResultsPage(html)[0].bonus, 7);
 
   const draws = JSON.parse(await readFile(new URL('../site/data/ontario49.json', import.meta.url), 'utf8'));
-  const { logics } = compare(draws, '2027-01-02');
+  const { logics } = compare(draws.slice(-150), '2027-01-02');
   assert.ok(!logics.some((l) => l.id === 'extras'));
   for (const l of logics) assert.ok(l.line.length === 6 && new Set(l.line).size === 6 && l.line.every((n) => n >= 1 && n <= 49), l.name);
 });
@@ -65,6 +65,7 @@ test('rare shapes are recognised and generated lines avoid them', async () => {
     assert.ok(!isTypical(line), line.join());
   }
   assert.ok(isTypical([3, 9, 17, 22, 31, 44, 52]));
+  assert.ok(!isTypical([3, 9, 17, 22, 28, 30, 31]), 'birthday numbers only');
   assert.ok(SHAPES.length > 5);
   const order = Array.from({ length: 52 }, (_, i) => ((i * 17) % 52) + 1);
   const line = chooseLine(order);
@@ -83,10 +84,21 @@ test('every line a logic gives is a valid typical line', async () => {
   for (const [id, file] of [['lottomax', 'draws.json'], ['on49', 'ontario49.json']]) {
     useGame(id);
     const draws = JSON.parse(await readFile(new URL(`../site/data/${file}`, import.meta.url), 'utf8'));
-    const { logics } = compare(draws, '2027-01-02');
+    const { logics } = compare(draws.slice(-150), '2027-01-02');
     for (const l of logics.filter((x) => x.id !== 'chance')) {
       assert.ok(isTypical(l.line), `${id} ${l.name} ${l.line.join(' ')}`);
       for (const h of l.history) assert.ok(isTypical(h.line), `${id} ${l.name} ${h.line.join(' ')}`);
     }
   }
+});
+
+test('a line that already won is skipped for the next draw only', async () => {
+  const { avoiding, chooseLine, isTypical, lineKeys } = await import('../site/js/shapes.js');
+  useGame('lottomax');
+  const order = Array.from({ length: 52 }, (_, i) => ((i * 17) % 52) + 1);
+  const best = chooseLine(order);
+  assert.ok(isTypical(best));
+  const other = avoiding(lineKeys([{ numbers: best }]), () => chooseLine(order));
+  assert.notDeepEqual(other, best);
+  assert.ok(isTypical(best), 'the exclusion ends with the call');
 });

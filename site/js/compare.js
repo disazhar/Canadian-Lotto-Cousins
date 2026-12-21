@@ -6,11 +6,11 @@ import { buildStrategy } from './builder.js';
 
 const average = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
 
-export function compare(draws, date) {
+export function compare(draws, date, older = []) {
   const past = draws.filter((d) => d.date < date);
   const { steps } = replay(past);
-  const found = findRules(past, date);
-  const today = predict(past, date);
+  const found = findRules(past, date, older);
+  const today = predict(past, date, older);
 
   const logic = (id, name, line, history, shown) => {
     const made = history.filter((h) => h.line.length);
@@ -31,7 +31,7 @@ export function compare(draws, date) {
     };
   };
   const scored = steps.slice(FIRST_SCORED);
-  const built = buildStrategy(steps, today.scores, date, FIRST_SCORED);
+  const built = buildStrategy(steps, today.scores, date, FIRST_SCORED, older);
   const all = [
     logic('engine', 'Blended engine', today.line, scored.map((s) => ({ draw: s.draw, line: s.line })), true),
     ...found.next.map((rule, k) =>

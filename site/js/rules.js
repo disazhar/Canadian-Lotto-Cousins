@@ -1,6 +1,6 @@
 // "This draw from an earlier draw" rules, ranked on past results only.
 import { POOL } from './combinations.js';
-import { isTypical } from './shapes.js';
+import { avoiding, isTypical, lineKeys } from './shapes.js';
 
 const MAX_LAG = 10;
 const MIN_TRAINING = 10;
@@ -62,7 +62,7 @@ function leaders(total, draws, t, date) {
 
 // `steps[i]` holds the lines that would have been shown before draw FIRST_SCORED + i.
 // `next` holds the lines for `date`. Draws on or after `date` are ignored.
-export function findRules(draws, date) {
+export function findRules(draws, date, older = []) {
   const rules = rulesFor();
   const past = draws.filter((d) => d.date < date).sort((a, b) => a.date.localeCompare(b.date));
   const total = new Uint16Array(rules.length);
@@ -75,6 +75,6 @@ export function findRules(draws, date) {
       for (const n of past[t - rules[i].lag].numbers) if (winning.has(rules[i].map(n, day))) total[i]++;
     }
   }
-  const next = past.length >= FIRST_SCORED ? leaders(total, past, past.length, date) : [];
+  const next = past.length >= FIRST_SCORED ? avoiding(lineKeys([...older, ...past]), () => leaders(total, past, past.length, date)) : [];
   return { steps, next };
 }

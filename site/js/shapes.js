@@ -63,14 +63,28 @@ export const SHAPES = [
   { id: 'high', label: 'All in the upper half', avoid: true, hit: (f) => f.low === 0 },
   { id: 'bottom', label: 'Starts 1, 2', avoid: true, hit: (f) => f.bottom },
   { id: 'top', label: 'Ends with the two highest numbers', avoid: true, hit: (f) => f.top },
-  { id: 'small', label: 'All 31 or under (birthday numbers)', hit: (f) => f.small === PICK },
+  { id: 'small', label: 'All 31 or under (birthday numbers)', avoid: true, hit: (f) => f.small === PICK },
   { id: 'sum', label: 'Sum in the outer 10%', avoid: true, hit: (f) => f.sum < sumBounds().lo || f.sum > sumBounds().hi },
 ];
 const AVOIDED = SHAPES.filter((s) => s.avoid);
 
+// Lines that have already won, skipped while the line for the next draw is chosen.
+let excluded = null;
+const keyOf = (line) => line.join();
+export const lineKeys = (draws) => new Set(draws.map((d) => keyOf([...d.numbers].sort((a, b) => a - b))));
+
+export function avoiding(keys, work) {
+  excluded = keys;
+  try {
+    return work();
+  } finally {
+    excluded = null;
+  }
+}
+
 export const isTypical = (line, f = {}) => {
   measure(line, f);
-  return !AVOIDED.some((s) => s.hit(f));
+  return !AVOIDED.some((s) => s.hit(f)) && !(excluded && excluded.has(keyOf(line)));
 };
 
 // Ways to move the chosen numbers further down the ranking, smallest total move first.

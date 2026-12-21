@@ -21,7 +21,7 @@ export const GAMES = {
     pick: 6,
     days: [3, 6],
     daysText: 'Wednesday and Saturday',
-    start: '2026-01-01',
+    start: '1997-10-01', // the first draw on the results site
     file: 'ontario49.json',
     logo: 'img/ontario-49.png',
     extras: false,

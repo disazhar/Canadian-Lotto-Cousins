@@ -16,7 +16,7 @@ function session(action) {
 }
 
 function show(id) {
-  for (const name of ['gate', 'splash', 'games', 'app']) $(name).hidden = name !== id;
+  for (const name of ['gate', 'splash', 'games', 'settingsPage', 'app']) $(name).hidden = name !== id;
   window.scrollTo(0, 0);
 }
 
@@ -153,6 +153,8 @@ export async function startGate(openGame) {
   $('openLotto').onclick = () => open('lottomax');
   $('openOntario').onclick = () => open('on49');
   $('back').onclick = () => show('games');
+  $('openSettings').onclick = () => document.body.dataset.role === 'admin' && show('settingsPage');
+  $('settingsBack').onclick = () => show('games');
   $('lock').onclick = () => {
     if (config.keys) forgetKeys();
     session((s) => s.removeItem(ROLE_KEY));

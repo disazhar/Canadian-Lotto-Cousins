@@ -39,3 +39,34 @@ export async function openKeys(vault, password) {
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(vault.iv) }, key, bytes(vault.data));
   return JSON.parse(new TextDecoder().decode(plain));
 }
+
+export const MIN_FRIEND = 8;
+export const MIN_ADMIN_WITH_KEYS = 14;
+
+// The new access.json when the passwords change. `keys` are the keys saved on this device and
+// `current` is the admin password in use now. Keys already stored are opened with it and merged, so
+// a key missing from this device is not lost; everything is sealed again under the admin password.
+// Throws a readable error for a weak or equal pair.
+export async function buildAccess(config, { friend = '', admin = '', keys = {}, current = '' }) {
+  const iterations = config.iterations ?? ITERATIONS;
+  const salt = config.salt ?? hex(crypto.getRandomValues(new Uint8Array(16)));
+  const stored = config.keys && current ? await openKeys(config.keys, current).catch(() => ({})) : {};
+  const all = { ...stored };
+  for (const name of ['github', 'gemini']) if (keys[name]) all[name] = keys[name];
+  const hasKeys = Boolean(all.github || all.gemini);
+  if (friend && friend.length < MIN_FRIEND) throw new Error(`The cousins password needs ${MIN_FRIEND} or more characters.`);
+  const need = hasKeys ? MIN_ADMIN_WITH_KEYS : MIN_FRIEND;
+  if (admin && admin.length < need) throw new Error(`The admin password needs ${need} or more characters.`);
+  const next = {
+    salt,
+    iterations,
+    friend: friend ? await hashPassword(friend, salt, iterations) : config.friend,
+    admin: admin ? await hashPassword(admin, salt, iterations) : config.admin,
+  };
+  if (!next.friend || !next.admin) throw new Error('Both passwords are needed the first time.');
+  if (next.friend === next.admin) throw new Error('The two passwords must be different.');
+  const sealWith = admin || current;
+  if (hasKeys && sealWith) next.keys = await sealKeys(all, sealWith, iterations);
+  else if (!admin && config.keys) next.keys = config.keys;
+  return { next, droppedKeys: Boolean(admin && !hasKeys && config.keys) };
+}
