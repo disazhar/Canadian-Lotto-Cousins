@@ -2,7 +2,7 @@ import { POOL, PICK, TOTAL, rank } from './combinations.js';
 import { game, useGame } from './game.js';
 import { STRATEGIES, activeStrategies } from './strategies.js';
 import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './engine.js';
-import { SHAPES, isTypical, lineKeys, measure } from './shapes.js';
+import { SHAPES, isTypical, lineKeys, measure, randomLine } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
@@ -116,6 +116,24 @@ function setupGenerate(draws) {
       }),
     );
     $('dealInfo').hidden = false;
+  };
+  $('ownOut').replaceChildren();
+  $('own').onclick = () => {
+    $('ownOut').replaceChildren(el('p', 'Working\u2026'));
+    setTimeout(() => {
+      try {
+        // Past winners, every line the logics make for this draw, and the rare shapes are all left out.
+        const logicLines = compareFor(draws).logics.map((l) => ({ numbers: l.line }));
+        const skip = new Set([...lineKeys(current), ...lineKeys(logicLines)]);
+        const line = randomLine(skip);
+        if (!line) throw new Error('no line could be made');
+        $('ownOut').replaceChildren(
+          lineBox('My own number', 'A new random line each time. It skips the logic lines, past winners and rare shapes, and has the same chance as any other line.', line, [], false, date),
+        );
+      } catch (error) {
+        $('ownOut').replaceChildren(el('p', `Could not generate: ${error.message}`, 'warning'));
+      }
+    }, 30);
   };
   $('deal').onclick = () => {
     $('picks').replaceChildren(el('p', 'Working…'));

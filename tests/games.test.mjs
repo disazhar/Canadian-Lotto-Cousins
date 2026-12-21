@@ -5,6 +5,7 @@ import { TOTAL, rank, unrank } from '../site/js/combinations.js';
 import { GAMES, useGame } from '../site/js/game.js';
 import { compare } from '../site/js/compare.js';
 import { readLines, validLines } from '../site/js/gemini.js';
+import { isTypical, lineKeys, randomLine } from '../site/js/shapes.js';
 import { merge, parseResultsPage } from '../scripts/update-draws.mjs';
 
 after(() => useGame('lottomax'));
@@ -101,4 +102,22 @@ test('a line that already won is skipped for the next draw only', async () => {
   const other = avoiding(lineKeys([{ numbers: best }]), () => chooseLine(order));
   assert.notDeepEqual(other, best);
   assert.ok(isTypical(best), 'the exclusion ends with the call');
+});
+
+test('a random own line is valid, typical, new each time and skips the lines given', () => {
+  for (const id of ['lottomax', 'on49']) {
+    useGame(id);
+    const first = randomLine(new Set());
+    const skip = lineKeys([{ numbers: first }]);
+    const seen = new Set();
+    for (let i = 0; i < 50; i++) {
+      const line = randomLine(skip);
+      assert.deepEqual(line, [...line].sort((a, b) => a - b));
+      assert.equal(new Set(line).size, line.length);
+      assert.ok(isTypical(line));
+      assert.notDeepEqual(line, first);
+      seen.add(line.join());
+    }
+    assert.ok(seen.size > 40);
+  }
 });

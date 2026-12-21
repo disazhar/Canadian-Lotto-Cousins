@@ -134,3 +134,14 @@ export function chooseLine(order) {
   const mixed = first.flatMap((n, i) => (second[i] === undefined ? [n] : [n, second[i]]));
   return search([...mixed, ...second.slice(first.length)]) ?? order.slice(0, PICK).sort(ascending);
 }
+
+// A fresh random line (not repeatable on purpose) that keeps to typical shapes and skips the given keys.
+export function randomLine(skip, random = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n) {
+  for (let tries = 0; tries < 20000; tries++) {
+    const picked = new Set();
+    while (picked.size < PICK) picked.add(1 + random(POOL));
+    const line = [...picked].sort((a, b) => a - b);
+    if (avoiding(skip, () => isTypical(line))) return line;
+  }
+  return null;
+}

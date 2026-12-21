@@ -95,3 +95,4 @@ body[data-role="friend"] .admin-only { display: none; }
 .cal-none { color: #a3a29d; padding: .35rem 0; font-size: .9rem; }
 .cal-draw { padding: .35rem 0; background: #fff3cf; border-color: var(--gold); font-weight: 600; }
 .cal-draw[aria-pressed="true"] { background: var(--felt); border-color: var(--felt); color: #fff; }
+.deal-row { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
