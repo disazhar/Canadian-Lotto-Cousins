@@ -32,10 +32,10 @@ test('changing passwords keeps what is not changed and re-seals the keys', async
   const config = { salt, iterations: 1000, friend: await hashPassword('old cousins', salt, 1000), admin: await hashPassword('old admin phrase', salt, 1000) };
   config.keys = await sealKeys(keys, 'old admin phrase', 1000);
 
-  const cousins = await buildAccess(config, { friend: 'new cousins', keys });
+  const cousins = await buildAccess(config, { friend: 'new cousins', keys, current: 'old admin phrase' });
   assert.equal(await roleFor('new cousins', cousins.next), 'friend');
   assert.equal(await roleFor('old admin phrase', cousins.next), 'admin');
-  assert.deepEqual(cousins.next.keys, config.keys);
+  assert.deepEqual(await openKeys(cousins.next.keys, 'old admin phrase'), { ...keys, cousins: 'new cousins' });
 
   const admin = await buildAccess(config, { admin: 'a brand new admin phrase', keys });
   assert.equal(await roleFor('a brand new admin phrase', admin.next), 'admin');
@@ -55,7 +55,7 @@ test('keys already stored are merged with the ones on this device and sealed aga
   const config = { salt, iterations: 1000, friend: await hashPassword('old cousins', salt, 1000), admin: await hashPassword('old admin phrase', salt, 1000) };
   config.keys = await sealKeys({ github: 'old-token', gemini: 'old-key' }, 'old admin phrase', 1000);
   const { next } = await buildAccess(config, { friend: 'new cousins', keys: { github: 'new-token' }, current: 'old admin phrase' });
-  assert.deepEqual(await openKeys(next.keys, 'old admin phrase'), { github: 'new-token', gemini: 'old-key' });
+  assert.deepEqual(await openKeys(next.keys, 'old admin phrase'), { github: 'new-token', gemini: 'old-key', cousins: 'new cousins' });
   const moved = await buildAccess(config, { admin: 'a brand new admin phrase', keys: { github: 'new-token' }, current: 'old admin phrase' });
   assert.deepEqual(await openKeys(moved.next.keys, 'a brand new admin phrase'), { github: 'new-token', gemini: 'old-key' });
 });

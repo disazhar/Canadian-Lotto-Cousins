@@ -53,7 +53,9 @@ export async function buildAccess(config, { friend = '', admin = '', keys = {}, 
   const stored = config.keys && current ? await openKeys(config.keys, current).catch(() => ({})) : {};
   const all = { ...stored };
   for (const name of ['github', 'gemini']) if (keys[name]) all[name] = keys[name];
-  const hasKeys = Boolean(all.github || all.gemini);
+  // The cousins password is kept in the vault too, so the admin can look it up in Settings.
+  if (friend) all.cousins = friend;
+  const hasKeys = Boolean(all.github || all.gemini || all.cousins);
   if (friend && friend.length < MIN_FRIEND) throw new Error(`The cousins password needs ${MIN_FRIEND} or more characters.`);
   const need = hasKeys ? MIN_ADMIN_WITH_KEYS : MIN_FRIEND;
   if (admin && admin.length < need) throw new Error(`The admin password needs ${need} or more characters.`);

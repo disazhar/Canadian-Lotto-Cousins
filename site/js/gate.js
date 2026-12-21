@@ -1,6 +1,6 @@
 // Front page: verses, password, Bismillah, then the choice of game.
 import { isLocked, openKeys, roleFor } from './access.js';
-import { forgetGeminiKey, forgetToken, saveGeminiKey, saveToken } from './store.js';
+import { forgetCousinsPassword, forgetGeminiKey, forgetToken, saveCousinsPassword, saveGeminiKey, saveToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE_KEY = 'luckyCousins.role';
@@ -28,13 +28,15 @@ function applyRole(role) {
 function forgetKeys() {
   forgetToken();
   forgetGeminiKey();
+  forgetCousinsPassword();
   window.dispatchEvent(new Event('keys-changed'));
 }
 
 async function unlockKeys(vault, password) {
-  const { github, gemini } = await openKeys(vault, password);
+  const { github, gemini, cousins } = await openKeys(vault, password);
   if (github) saveToken(github);
   if (gemini) saveGeminiKey(gemini);
+  if (cousins) saveCousinsPassword(cousins);
   window.dispatchEvent(new Event('keys-changed'));
 }
 

@@ -1,7 +1,7 @@
 // Settings tab (admin): see, replace and forget the saved keys.
 import { buildAccess, isLocked, roleFor } from './access.js';
 import { runWorkflow } from './github.js';
-import { forgetGeminiKey, forgetToken, saveGeminiKey, saveToken, savedGeminiKey, savedToken } from './store.js';
+import { forgetGeminiKey, forgetToken, saveGeminiKey, saveToken, saveCousinsPassword, savedCousinsPassword, savedGeminiKey, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,6 +63,28 @@ async function currentAccess() {
 
 export function setupPasswords() {
   const say = (text) => ($('pwInfo').textContent = text);
+  let shown = false;
+  const drawCousins = () => {
+    const value = savedCousinsPassword();
+    $('cousinsValue').textContent = value ? (shown ? value : '\u2022'.repeat(value.length)) : 'not stored yet';
+    $('cousinsShow').textContent = shown ? 'Hide' : 'Show';
+    $('cousinsShow').disabled = !value;
+    $('cousinsInfo').textContent = value
+      ? 'Stored encrypted with the admin password. Only the admin can open it.'
+      : 'It cannot be read back from the lock. Type it once in "New cousins password" below and save, then it shows here.';
+  };
+  $('cousinsShow').onclick = () => {
+    shown = !shown;
+    drawCousins();
+  };
+  window.addEventListener('keys-changed', () => {
+    shown = false;
+    drawCousins();
+  });
+  drawCousins();
+  $('pwReveal').onchange = () => {
+    for (const id of ['pwCurrent', 'pwFriend', 'pwAdmin']) $(id).type = $('pwReveal').checked ? 'text' : 'password';
+  };
   $('pwSave').onclick = async () => {
     const friend = $('pwFriend').value;
     const admin = $('pwAdmin').value;
@@ -89,6 +111,8 @@ export function setupPasswords() {
       if (admin) change.admin = next.admin;
       say('Saving. This takes about a minute\u2026');
       await runWorkflow(token, { access: JSON.stringify(change) });
+      if (friend) saveCousinsPassword(friend);
+      drawCousins();
       for (const id of ['pwCurrent', 'pwFriend', 'pwAdmin']) $(id).value = '';
       say(
         'Saved. The new passwords work once the site has updated, in a minute or two.' +

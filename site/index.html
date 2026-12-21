@@ -66,10 +66,13 @@
       </div>
 
       <h3>Passwords</h3>
+      <p>Current cousins password: <code id="cousinsValue"></code> <button id="cousinsShow" type="button">Show</button></p>
+      <p id="cousinsInfo" class="small" role="status"></p>
       <p class="small">The password for cousins lets them in without the admin tools. Leave a box empty to keep that password. The change reaches everyone in about a minute. It needs the GitHub token above.</p>
       <label>Your current admin password <input id="pwCurrent" type="password" autocomplete="current-password"></label>
       <label>New cousins password (8 or more characters) <input id="pwFriend" type="password" autocomplete="new-password"></label>
       <label>New admin password (14 or more characters when keys are saved) <input id="pwAdmin" type="password" autocomplete="new-password"></label>
+      <label class="inline"><input id="pwReveal" type="checkbox"> Show what I type</label>
       <button id="pwSave" class="action" type="button">Change passwords</button>
       <p id="pwInfo" class="small" role="status"></p>
     </div>
@@ -174,7 +177,9 @@
     <section id="check" hidden>
       <h2>Check a draw</h2>
       <p>What was drawn, and how each line made before that draw would have done.</p>
-      <label>Draw <select id="checkDate"></select></label>
+      <p>Draw: <strong id="checkChosen"></strong></p>
+      <input id="checkDate" type="hidden">
+      <div id="checkPicker"></div>
       <div id="checkLines" aria-live="polite"></div>
 
       <h3>Check your own line</h3>

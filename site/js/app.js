@@ -5,6 +5,8 @@ import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './
 import { SHAPES, isTypical, lineKeys, measure } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
+import { createCalendar } from './calendar.js';
+import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
@@ -78,9 +80,9 @@ const note = (l, tried) =>
   `That is ${signed(l.z)} standard errors from chance; the best of ${tried} logics reaches about ${signed(bestByLuck(tried))} by luck alone.`;
 
 // Every logic, the best record first. The first few are open, the rest are folded away.
-function pickBoxes({ logics, top }) {
+function pickBoxes(date, { logics, top }) {
   const eligible = logics.filter((l) => l.eligible);
-  const box = (l) => lineBox(l === top ? `\u2605 Best pick: ${l.name}` : l.name, note(l, eligible.length), l.line, [], l === top);
+  const box = (l) => lineBox(l === top ? `\u2605 Best pick: ${l.name}` : l.name, note(l, eligible.length), l.line, [], l === top, date);
   const rest = eligible.filter((l) => l !== top).sort((a, b) => b.average - a.average);
   const folded = el('details');
   folded.append(el('summary', `Show the other ${rest.length - 4} logics`), ...rest.slice(4).map(box));
@@ -100,10 +102,10 @@ function setupGenerate(draws) {
     if (found.scoredDraws) {
       $('picks').replaceChildren(
         el('p', 'The best pick is the line whose logic has the highest average so far, not the highest single draw. Every line still has the same chance of winning.', 'small'),
-        ...pickBoxes(found),
+        ...pickBoxes(date, found),
       );
     } else {
-      $('picks').replaceChildren(lineBox('Blended engine', 'More results are needed before rules can be ranked.', result.line));
+      $('picks').replaceChildren(lineBox('Blended engine', 'More results are needed before rules can be ranked.', result.line, [], false, date));
     }
     $('comboInfo').textContent =
       `Combination #${fmt(rank(result.line))} of ${fmt(TOTAL)}. Learned from ${result.usedDraws} draws.`;
@@ -361,16 +363,47 @@ function extraPrizes(draw, line) {
 
 const validLine = (line) => line.length === PICK && new Set(line).size === PICK && line.every((n) => n >= 1 && n <= POOL);
 
-function setupCheck(draws, steps) {
-  if (!steps.length) return;
-  $('checkDate').replaceChildren(...[...steps].reverse().map((s) => new Option(s.draw.date, s.draw.date)));
+// Lines made before an older draw, from the 150 draws that preceded it. Kept because ranking takes a moment.
+const earlier = new Map();
+function linesBefore(date) {
+  if (!earlier.has(date)) {
+    const prior = current.filter((d) => d.date < date);
+    const window = prior.slice(-WINDOW);
+    earlier.set(
+      date,
+      prior.length < FIRST_SCORED
+        ? []
+        : compare(window, date, prior.slice(0, prior.length - window.length)).logics
+            .filter((l) => l.shown)
+            .map((l) => ({ name: l.name, past: { line: l.line, detail: l.detail } })),
+    );
+  }
+  return earlier.get(date);
+}
+
+function setupCheck(draws) {
+  if (!draws.length) return;
+  earlier.clear();
+  const showDate = (date) => {
+    $('checkDate').value = date;
+    $('checkChosen').textContent = longDate(date);
+  };
+  showDate(draws[draws.length - 1].date);
+  createCalendar($('checkPicker'), draws.map((d) => d.date), (date) => {
+    showDate(date);
+    $('checkOut').replaceChildren();
+    $('checkLines').replaceChildren(el('p', 'Working\u2026'));
+    setTimeout(() => {
+      try {
+        renderCheck();
+      } catch (error) {
+        $('checkLines').replaceChildren(el('p', `Could not check: ${error.message}`, 'warning'));
+      }
+    }, 30);
+  });
   $('checkLine').value = '';
   $('checkLines').replaceChildren();
   $('checkOut').replaceChildren();
-  $('checkDate').onchange = () => {
-    $('checkOut').replaceChildren();
-    renderCheck();
-  };
   $('runCheck').onclick = () => {
     const line = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
     if (!validLine(line)) {
@@ -394,13 +427,16 @@ function renderCheck() {
   }
   const found = compareFor(recent);
   const chosen = $('checkDate').value;
-  const draw = recent.find((d) => d.date === chosen);
-  const then = found.logics
-    .filter((l) => l.shown)
-    .map((l) => ({ name: l.name, past: l.history.find((h) => h.draw.date === chosen) }))
-    .filter((l) => l.past);
+  const draw = current.find((d) => d.date === chosen);
+  const inWindow = recent.some((d) => d.date === chosen);
+  const then = inWindow
+    ? found.logics
+        .filter((l) => l.shown)
+        .map((l) => ({ name: l.name, past: l.history.find((h) => h.draw.date === chosen) }))
+        .filter((l) => l.past)
+    : linesBefore(chosen);
   // Draws too early to rank rules still have an engine line.
-  if (!then.length) then.push({ name: 'Blended engine', past: replay(recent).steps.find((s) => s.draw.date === chosen) });
+  if (!then.length && inWindow) then.push({ name: 'Blended engine', past: replay(recent).steps.find((s) => s.draw.date === chosen) });
 
   $('checkLines').replaceChildren(
     lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
@@ -410,7 +446,7 @@ function renderCheck() {
       const detail = past.detail ? `${past.detail}. ` : '';
       return lineBox(name, `${detail}Matched ${count} of ${PICK}. ${wins.join(' ')}`, past.line, draw.numbers);
     }),
-    ...(then.length === 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
+    ...(then.length <= 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
   );
   renderLogicTable(found);
 }
@@ -464,9 +500,18 @@ function setupScore(steps, weights) {
   );
 }
 
-function lineBox(title, note, numbers, winning = [], top = false) {
+function lineBox(title, note, numbers, winning = [], top = false, shareDate = '') {
   const box = el('div', undefined, `line-box${top ? ' top' : ''}`);
   box.append(el('strong', title), el('span', note, 'small'), hand(numbers, winning, true));
+  if (shareDate) {
+    const share = el('button', 'Share on WhatsApp');
+    share.type = 'button';
+    share.onclick = () => {
+      const text = `My numbers for ${game.name} on ${longDate(shareDate)}: ${numbers.join(', ')}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    };
+    box.append(share);
+  }
   return box;
 }
 
@@ -501,7 +546,7 @@ function render(draws) {
   setupGenerate(recent);
   setupReplay(steps);
   setupPatterns(draws);
-  setupCheck(recent, steps);
+  setupCheck(draws);
   setupScore(steps, weights);
   setupShapes(draws);
   setupAbout(draws);

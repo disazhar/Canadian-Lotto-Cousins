@@ -88,3 +88,10 @@ details { margin: .75rem 0; }
 code { word-break: break-all; }
 body[data-role="friend"] .admin-only { display: none; }
 [hidden] { display: none !important; }
+.calendar { max-width: 22rem; margin: 0 0 1rem; }
+.cal-head { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .4rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.cal-dow { font-size: .75rem; color: var(--muted); }
+.cal-none { color: #a3a29d; padding: .35rem 0; font-size: .9rem; }
+.cal-draw { padding: .35rem 0; background: #fff3cf; border-color: var(--gold); font-weight: 600; }
+.cal-draw[aria-pressed="true"] { background: var(--felt); border-color: var(--felt); color: #fff; }
