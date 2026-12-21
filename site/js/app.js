@@ -393,7 +393,15 @@ function setupCheck(draws) {
     $('checkChosen').textContent = longDate(date);
   };
   showDate(draws[draws.length - 1].date);
+  const toggle = (open) => {
+    $('checkPicker').hidden = !open;
+    $('checkOpen').setAttribute('aria-expanded', String(open));
+    $('checkOpen').textContent = open ? 'Close calendar' : 'Pick another date';
+  };
+  toggle(false);
+  $('checkOpen').onclick = () => toggle($('checkPicker').hidden);
   createCalendar($('checkPicker'), draws.map((d) => d.date), (date) => {
+    toggle(false);
     showDate(date);
     $('checkOut').replaceChildren();
     $('checkLines').replaceChildren(el('p', 'Working\u2026'));
