@@ -339,6 +339,10 @@ function setupAbout(draws) {
     game.id === 'on49' && draws.length > 2000
       ? 'Checked on 21 December 2026 over all 2,998 scored Ontario 49 draws since 1997: the best of 26 logics (Neighbours and repeats) was +1.7 standard errors from chance, which is what luck alone gives for the best of that many. The blended engine was +0.1, and the logic that looked best over the last 180 draws (Combination position, +3.3) was +0.7 over the whole history. Nothing beat chance.'
       : '';
+  $('oldNewNote').textContent =
+    game.id === 'on49' && draws.length > 2000
+      ? 'Old against new, checked on 21 December 2026: each logic was scored on the 1,885 draws from 1997 to 2015, then on the 1,113 draws from 2016 on. The five best on the old draws averaged +0.60 standard errors from chance, and the same five averaged +0.20 on the newer draws, so their lead faded back toward zero, as luck would do. Plain random picking scored +1.63 on the newer draws, so a positive score there is not evidence of a method. Splitting at May 2019, when the draw moved to a certified random number generator, gave no consistent winner either.'
+      : '';
   const repeats = draws.length - winners.size;
   const expected = (draws.length * (draws.length - 1)) / 2 / counted.total;
   $('repeatInfo').textContent =
