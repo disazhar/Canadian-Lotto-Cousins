@@ -1,9 +1,12 @@
 import { POOL, PICK } from './combinations.js';
 import { game } from './game.js';
 import { activeStrategies, seeded } from './strategies.js';
+import { chooseLine } from './shapes.js';
 
 // Average matches by pure chance: about 0.94 for Lotto Max.
 export const chanceHits = () => (PICK * PICK) / POOL;
+// Spread of the matches in one draw when the line is chosen without any knowledge.
+export const chanceSpread = () => Math.sqrt(PICK * (PICK / POOL) * (1 - PICK / POOL) * ((POOL - PICK) / (POOL - 1)));
 const LEARNING_RATE = 0.15;
 const MIN_WEIGHT = 0.1;
 
@@ -13,14 +16,14 @@ function normalise(raw) {
   return raw.map((v) => (span ? (v - min) / span : 0));
 }
 
-function topNumbers(scores, seed) {
+// Best first; with `avoidRare` the line skips shapes that almost never turn up (see shapes.js).
+function topNumbers(scores, seed, avoidRare = true) {
   const next = seeded(seed);
-  return scores
+  const order = scores
     .map((value, i) => ({ n: i + 1, value, tie: next() }))
     .sort((a, b) => b.value - a.value || a.tie - b.tie)
-    .slice(0, PICK)
-    .map((x) => x.n)
-    .sort((a, b) => a - b);
+    .map((x) => x.n);
+  return avoidRare ? chooseLine(order) : order.slice(0, PICK).sort((a, b) => a - b);
 }
 
 export function matches(line, numbers) {
@@ -60,7 +63,7 @@ function learn(weights, each, numbers) {
 }
 
 export function baselineLine(date) {
-  return topNumbers(Array(POOL).fill(0), `baseline:${date}`);
+  return topNumbers(Array(POOL).fill(0), `baseline:${date}`, false);
 }
 
 // Walks the draws oldest first; every step is predicted from earlier draws only.

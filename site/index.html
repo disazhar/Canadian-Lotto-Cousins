@@ -19,6 +19,7 @@
       <button class="action" type="submit">Enter</button>
       <p id="gateInfo" role="status"></p>
     </form>
+    <button id="sound" type="button">🔊 Sound on</button>
     <div id="verses" class="verses"></div>
   </div>
 
@@ -52,6 +53,7 @@
     <button data-tab="patterns">Patterns</button>
     <button data-tab="check">Check</button>
     <button data-tab="score">Scoreboard</button>
+    <button data-tab="settings" class="admin-only">Settings</button>
   </nav>
 
   <main>
@@ -61,6 +63,7 @@
       <h2 id="nextTitle"></h2>
       <p id="stale" class="warning" hidden></p>
       <button id="deal" class="action">Generate my numbers</button>
+      <p id="shapeNote" class="small"></p>
       <div id="picks" aria-live="polite"></div>
       <div id="dealInfo" hidden>
         <h3>About the blended engine line</h3>
@@ -74,30 +77,30 @@
       <div id="latest" aria-live="polite"></div>
       <button id="update" class="action">Update results</button>
       <p id="updateInfo" class="small" role="status"></p>
-      <details id="admin" class="admin-only">
-        <summary>Admin: let this button fetch new results</summary>
-        <p class="small">Paste your GitHub token once. It is saved only in this browser.</p>
-        <label>GitHub token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
-        <button id="saveToken">Save</button>
-        <button id="forgetToken">Forget</button>
-        <p id="tokenInfo" class="small" role="status"></p>
-      </details>
-      <details id="extras" class="admin-only">
-        <summary>Admin: MaxMillions / MAXPLUS screenshot</summary>
-        <label>Gemini key <input id="geminiKey" type="password" autocomplete="off" spellcheck="false"></label>
-        <button id="saveKey">Save</button>
-        <button id="forgetKey">Forget</button>
-        <p id="keyInfo" class="small" role="status"></p>
+      <div id="extras" class="admin-only">
+        <h3>MaxMillions and MAXPLUS</h3>
+        <p class="small">Add as many screenshots as you like, in as many rounds as you like. Each one is read with your Gemini key from Settings.</p>
+        <p class="small">What happens to them: the lines are saved with the draw for everyone. The Check tab then tells you whether any of your lines won, and the same lines also feed one method, "MaxMillions / MAXPLUS lines". They are drawn separately from the main draw, so they cannot help predict it.</p>
         <label>Draw <select id="extraDate"></select></label>
-        <label>Which list <select id="extraKind"><option value="maxmillions">MaxMillions</option><option value="maxplus">MAXPLUS</option></select></label>
-        <label>Screenshot <input id="shot" type="file" accept="image/*" multiple></label>
-        <button id="readShot" class="action">Read screenshot</button>
-        <label>Lines read (one per row, correct any mistakes) <textarea id="extraLines" rows="8" inputmode="numeric"></textarea></label>
-        <button id="checkExtra">Check for wins</button>
-        <button id="saveExtra">Save for everyone</button>
+        <div class="shots">
+          <h4>MaxMillions screenshots</h4>
+          <input id="shotMaxmillions" type="file" accept="image/*" multiple>
+          <ul id="listMaxmillions" class="small"></ul>
+          <button id="readMaxmillions" class="action" type="button">Read MaxMillions screenshots</button>
+          <label>MaxMillions lines (one per row, correct any mistakes) <textarea id="linesMaxmillions" rows="6" inputmode="numeric"></textarea></label>
+        </div>
+        <div class="shots">
+          <h4>MAXPLUS screenshots</h4>
+          <input id="shotMaxplus" type="file" accept="image/*" multiple>
+          <ul id="listMaxplus" class="small"></ul>
+          <button id="readMaxplus" class="action" type="button">Read MAXPLUS screenshots</button>
+          <label>MAXPLUS lines (one per row, correct any mistakes) <textarea id="linesMaxplus" rows="6" inputmode="numeric"></textarea></label>
+        </div>
+        <button id="checkExtra" type="button">Check for wins</button>
+        <button id="saveExtra" type="button">Save for everyone</button>
         <p id="extraInfo" class="small" role="status"></p>
         <ul id="extraResult"></ul>
-      </details>
+      </div>
       <h3>All results</h3>
       <div class="scroll"><table id="resultsTable"></table></div>
     </section>
@@ -121,6 +124,9 @@
       <table id="testTable"></table>
       <p class="small">With six tests, one will sometimes look unusual by luck alone.</p>
       <p id="closest"></p>
+      <h3>How rare are unusual shapes?</h3>
+      <p id="shapeIntro" class="small"></p>
+      <div class="scroll"><table id="shapeTable"></table></div>
       <details>
         <summary>All draws with position and jump</summary>
         <div class="scroll"><table id="positionTable"></table></div>
@@ -149,6 +155,29 @@
       <h3>Method weights now</h3>
       <p class="small">1 is average. A higher weight means the method matched more often lately, which can be luck.</p>
       <table id="weightTable"></table>
+    </section>
+    <section id="settings" class="admin-only" hidden>
+      <h2>Settings</h2>
+      <h3>Admin keys</h3>
+      <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
+      <div class="key">
+        <h4>GitHub token</h4>
+        <p>Saved key: <code id="tokenValue"></code> <button id="tokenShow" type="button">Show</button></p>
+        <p id="tokenInfo" class="small" role="status"></p>
+        <p class="small">Lets Update results and Save for everyone start the results workflow on GitHub.</p>
+        <label>Replace with a new token <input id="tokenInput" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="tokenSave" type="button">Save</button>
+        <button id="tokenForget" type="button">Forget</button>
+      </div>
+      <div class="key">
+        <h4>Gemini key</h4>
+        <p>Saved key: <code id="geminiValue"></code> <button id="geminiShow" type="button">Show</button></p>
+        <p id="geminiInfo" class="small" role="status"></p>
+        <p class="small">Reads the MaxMillions and MAXPLUS screenshots.</p>
+        <label>Replace with a new key <input id="geminiInput" type="password" autocomplete="off" spellcheck="false"></label>
+        <button id="geminiSave" type="button">Save</button>
+        <button id="geminiForget" type="button">Forget</button>
+      </div>
     </section>
   </main>
 

@@ -4,6 +4,8 @@ import { forgetGeminiKey, forgetToken, saveGeminiKey, saveToken } from './store.
 
 const $ = (id) => document.getElementById(id);
 const ROLE_KEY = 'luckyCousins.role';
+// Verse 1:1 is the Bismillah, so its recording is the one played on Enter.
+const BISMILLAH = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3';
 
 function session(action) {
   try {
@@ -42,16 +44,10 @@ const getJson = async (url) => {
   return response.json();
 };
 
+// The two verses are written out and recited one after the other as soon as the page opens.
+// Browsers may refuse sound until the first touch, so the first touch starts it instead.
 async function showVerses(player) {
   const verses = await getJson('data/verses.json');
-  let playing = null;
-  let presses = 0;
-  const stop = () => {
-    if (playing) playing.textContent = '▶ Listen';
-    playing = null;
-  };
-  player.onended = stop;
-
   $('verses').replaceChildren(
     ...verses.map((verse) => {
       const box = document.createElement('figure');
@@ -63,26 +59,41 @@ async function showVerses(player) {
       const english = document.createElement('blockquote');
       english.textContent = verse.english;
       const caption = document.createElement('figcaption');
-      caption.textContent = `Quran ${verse.key}, ${verse.surah} `;
-      const button = document.createElement('button');
-      button.textContent = '▶ Listen';
-      button.onclick = () => {
-        const again = playing === button;
-        const press = ++presses;
-        player.pause();
-        stop();
-        if (again) return;
-        playing = button;
-        button.textContent = '■ Stop';
-        player.src = verse.audio;
-        // A paused clip rejects late; only the latest press may reset the buttons.
-        player.play().catch(() => press === presses && stop());
-      };
-      caption.append(button);
+      caption.textContent = `Quran ${verse.key}, ${verse.surah}`;
       box.append(arabic, english, caption);
       return box;
     }),
   );
+  let index = 0;
+  let wanted = true;
+  const button = $('sound');
+  const label = () => (button.textContent = wanted ? '🔊 Sound on' : '🔈 Sound off');
+  const next = () => {
+    if (!wanted) return Promise.resolve(false);
+    const at = index;
+    player.src = verses[at % verses.length].audio;
+    // Only a verse that really started counts, so a blocked start is retried from the same verse.
+    return player.play().then(() => ((index = at + 1), true), () => false);
+  };
+  player.onended = () => index < verses.length && next();
+  const start = async () => {
+    index = 0;
+    if (!$('gate').offsetParent || (await next())) return;
+    const begin = () => {
+      for (const name of ['pointerdown', 'keydown']) document.removeEventListener(name, begin);
+      if ($('gate').offsetParent && player.paused) next();
+    };
+    for (const name of ['pointerdown', 'keydown']) document.addEventListener(name, begin);
+  };
+  button.onclick = () => {
+    wanted = !wanted;
+    label();
+    if (wanted) start();
+    else player.pause();
+  };
+  label();
+  await start();
+  return start;
 }
 
 export async function startGate(openGame) {
@@ -97,26 +108,42 @@ export async function startGate(openGame) {
   const player = new Audio();
   $('passwordRow').hidden = !locked;
 
+  let restart = () => {};
+  let checking = false;
+
   const enter = (role) => {
     player.pause();
     applyRole(role);
     session((s) => s.setItem(ROLE_KEY, role));
+    // The Bismillah plays on the splash; it stays up until the recording ends, for at most 7 seconds.
+    const bismillah = new Audio(BISMILLAH);
+    const heard = bismillah.play().then(
+      () => new Promise((done) => (bismillah.onended = done)),
+      () => null,
+    );
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
     show('splash');
-    setTimeout(() => show('games'), 1800);
+    Promise.all([wait(1800), Promise.race([heard, wait(7000)])]).then(() => show('games'));
   };
 
   $('gateForm').onsubmit = async (event) => {
     event.preventDefault();
+    if (checking) return;
     if (!locked) return enter('admin');
-    $('gateInfo').textContent = 'Checking…';
-    const password = $('password').value;
-    const role = await roleFor(password, config);
-    $('password').value = '';
-    $('gateInfo').textContent = role ? '' : 'That password is not right.';
-    if (!role) return;
-    if (config.keys && role === 'admin') await unlockKeys(config.keys, password).catch(forgetKeys);
-    else if (config.keys) forgetKeys();
-    enter(role);
+    checking = true;
+    try {
+      $('gateInfo').textContent = 'Checking…';
+      const password = $('password').value;
+      const role = await roleFor(password, config);
+      $('password').value = '';
+      $('gateInfo').textContent = role ? '' : 'That password is not right.';
+      if (!role) return;
+      if (config.keys && role === 'admin') await unlockKeys(config.keys, password).catch(forgetKeys);
+      else if (config.keys) forgetKeys();
+      enter(role);
+    } finally {
+      checking = false;
+    }
   };
 
   const open = (id) => {
@@ -130,10 +157,11 @@ export async function startGate(openGame) {
     if (config.keys) forgetKeys();
     session((s) => s.removeItem(ROLE_KEY));
     show('gate');
+    restart();
   };
 
   // Loaded last and not awaited, so the form works while the verses are still arriving.
-  showVerses(player).catch(() => {});
+  showVerses(player).then((start) => (restart = start), () => {});
 
   // A reload keeps you in until the tab is closed.
   const remembered = session((s) => s.getItem(ROLE_KEY));

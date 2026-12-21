@@ -1,5 +1,6 @@
 // "This draw from an earlier draw" rules, ranked on past results only.
 import { POOL } from './combinations.js';
+import { isTypical } from './shapes.js';
 
 const MAX_LAG = 10;
 const MIN_TRAINING = 10;
@@ -51,7 +52,7 @@ function leaders(total, draws, t, date) {
   const seen = new Set();
   for (const i of order) {
     const line = apply(rules[i], draws, t, date);
-    if (seen.has(line.join())) continue;
+    if (seen.has(line.join()) || !isTypical(line)) continue;
     seen.add(line.join());
     picked.push({ name: rules[i].name, line, trained: total[i] / (t - MAX_LAG) });
     if (picked.length === SHOWN) break;

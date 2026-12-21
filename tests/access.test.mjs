@@ -14,12 +14,11 @@ test('each password gives its own role and others are refused', async () => {
   assert.ok(!isLocked({}));
 });
 
-test('verses have Arabic, English and audio', async () => {
+test('the login page has the two verses, each with Arabic, English and audio', async () => {
   const verses = JSON.parse(await readFile(new URL('../site/data/verses.json', import.meta.url), 'utf8'));
-  assert.ok(verses.length >= 5);
-  for (const v of verses) assert.ok(/[؀-ۿ]/.test(v.arabic) && v.english && v.audio.startsWith('https://'), v.key);
+  assert.deepEqual(verses.map((v) => v.key), ['1:1', '65:3']);
+  for (const v of verses) assert.ok(/[\u0600-\u06FF]/.test(v.arabic) && v.english && v.audio.startsWith('https://'), v.key);
 });
-
 test('sealed keys open only with the admin password and are not readable in the file', async () => {
   const vault = await sealKeys({ github: 'example-token', gemini: 'example-key' }, 'a long admin phrase', 1000);
   assert.ok(!JSON.stringify(vault).includes('example'));

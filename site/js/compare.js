@@ -1,6 +1,6 @@
 // Puts every logic side by side on the same past draws.
 import { activeStrategies } from './strategies.js';
-import { baselineLine, matches, predict, replay } from './engine.js';
+import { baselineLine, chanceHits, chanceSpread, matches, predict, replay } from './engine.js';
 import { FIRST_SCORED, findRules } from './rules.js';
 import { buildStrategy } from './builder.js';
 
@@ -20,7 +20,11 @@ export function compare(draws, date) {
       name,
       line,
       shown,
+      // The random method and the comparison line are the yardstick, never the pick.
+      eligible: id !== 'random' && id !== 'chance',
       history: made,
+      // How far above or below chance, in standard errors.
+      z: hits.length ? ((average(hits) - chanceHits()) / chanceSpread()) * Math.sqrt(hits.length) : 0,
       average: average(hits),
       recent: average(hits.slice(-10)),
       best: Math.max(0, ...hits),
@@ -49,7 +53,9 @@ export function compare(draws, date) {
   all.find((l) => l.id === 'built').detail = built.name;
   const logics = all.filter((l) => l.line.length);
 
-  // The highlight goes to the shown line with the best record; ties keep list order.
-  const top = logics.filter((l) => l.shown).reduce((a, b) => (b.average > a.average ? b : a));
+  // The highlight goes to the line with the best record; ties keep list order.
+  // Only a logic with a line for every scored draw can be the pick; a shorter record is not comparable.
+  const full = logics.filter((l) => l.eligible && l.history.length === scored.length);
+  const top = (full.length ? full : logics.filter((l) => l.eligible)).reduce((a, b) => (b.average > a.average ? b : a));
   return { logics, top, scoredDraws: scored.length };
 }

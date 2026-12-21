@@ -56,3 +56,37 @@ test('a method with no data picks nothing and is not listed', async () => {
   assert.ok(!logics.some((l) => l.id === 'extras'));
   assert.ok(!logics.find((l) => l.id === 'built').detail.includes('MaxMillions'));
 });
+
+test('rare shapes are recognised and generated lines avoid them', async () => {
+  const { SHAPES, chooseLine, isTypical, sumBounds } = await import('../site/js/shapes.js');
+  useGame('lottomax');
+  assert.deepEqual([sumBounds().lo, sumBounds().hi], [124, 247]);
+  for (const line of [[1, 2, 3, 20, 30, 40, 50], [2, 4, 6, 8, 10, 12, 14], [1, 2, 20, 30, 40, 45, 50], [20, 22, 24, 26, 28, 30, 50]]) {
+    assert.ok(!isTypical(line), line.join());
+  }
+  assert.ok(isTypical([3, 9, 17, 22, 31, 44, 52]));
+  assert.ok(SHAPES.length > 5);
+  const order = Array.from({ length: 52 }, (_, i) => ((i * 17) % 52) + 1);
+  const line = chooseLine(order);
+  assert.ok(isTypical(line) && line.length === 7, line.join());
+  assert.deepEqual(chooseLine(order), line);
+  useGame('on49');
+  assert.deepEqual([sumBounds().lo, sumBounds().hi], [96, 204]);
+  assert.ok(isTypical(chooseLine(Array.from({ length: 49 }, (_, i) => ((i * 18) % 49) + 1))));
+  const shapes = JSON.parse(await readFile(new URL('../site/data/shapes.json', import.meta.url), 'utf8'));
+  assert.equal(shapes.on49.total, TOTAL);
+  assert.equal(shapes.on49.counts.run3, 666974);
+});
+
+test('every line a logic gives is a valid typical line', async () => {
+  const { isTypical } = await import('../site/js/shapes.js');
+  for (const [id, file] of [['lottomax', 'draws.json'], ['on49', 'ontario49.json']]) {
+    useGame(id);
+    const draws = JSON.parse(await readFile(new URL(`../site/data/${file}`, import.meta.url), 'utf8'));
+    const { logics } = compare(draws, '2027-01-02');
+    for (const l of logics.filter((x) => x.id !== 'chance')) {
+      assert.ok(isTypical(l.line), `${id} ${l.name} ${l.line.join(' ')}`);
+      for (const h of l.history) assert.ok(isTypical(h.line), `${id} ${l.name} ${h.line.join(' ')}`);
+    }
+  }
+});

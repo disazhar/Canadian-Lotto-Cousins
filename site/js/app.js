@@ -2,15 +2,18 @@ import { POOL, PICK, TOTAL, rank } from './combinations.js';
 import { game, useGame } from './game.js';
 import { STRATEGIES, activeStrategies } from './strategies.js';
 import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './engine.js';
+import { SHAPES, isTypical, measure } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
-import { forgetToken, saveToken, savedToken } from './store.js';
+import { setupSettings } from './settings.js';
+import { savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
+let shapeData = null;
 const fmt = (n) => n.toLocaleString('en-CA');
 const longDate = (d) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -56,16 +59,27 @@ const record = (l) => {
   return `averaged ${l.average.toFixed(2)} matches over ${hits.length} draws, 3 or more in ${hits.filter((n) => n >= 3).length} of them, best ${l.best} of ${PICK}.`;
 };
 
-const note = (l) =>
-  l.detail
-    ? `Now: ${l.detail}. Whatever held this place at each past draw ${record(l)}`
-    : `This logic ${record(l)}`;
+const signed = (z) => `${z < 0 ? '\u2212' : '+'}${Math.abs(z).toFixed(1)}`;
 
-// The shown lines, the highlighted one first.
+// About how high the best of `n` logics reaches above chance when none of them knows anything.
+const bestByLuck = (n) => {
+  if (n < 3) return 0;
+  const root = Math.sqrt(2 * Math.log(n));
+  return root - (Math.log(Math.log(n)) + Math.log(4 * Math.PI)) / (2 * root);
+};
+
+const note = (l, tried) =>
+  `${l.detail ? `Now: ${l.detail}. Whatever held this place at each past draw ${record(l)}` : `This logic ${record(l)}`} ` +
+  `That is ${signed(l.z)} standard errors from chance; the best of ${tried} logics reaches about ${signed(bestByLuck(tried))} by luck alone.`;
+
+// Every logic, the best record first. The first few are open, the rest are folded away.
 function pickBoxes({ logics, top }) {
-  return [top, ...logics.filter((l) => l.shown && l !== top)].map((l) =>
-    lineBox(l === top ? `★ Best pick: ${l.name}` : l.name, note(l), l.line, [], l === top),
-  );
+  const eligible = logics.filter((l) => l.eligible);
+  const box = (l) => lineBox(l === top ? `\u2605 Best pick: ${l.name}` : l.name, note(l, eligible.length), l.line, [], l === top);
+  const rest = eligible.filter((l) => l !== top).sort((a, b) => b.average - a.average);
+  const folded = el('details');
+  folded.append(el('summary', `Show the other ${rest.length - 4} logics`), ...rest.slice(4).map(box));
+  return [box(top), ...rest.slice(0, 4).map(box), ...(rest.length > 4 ? [folded] : [])];
 }
 
 function setupGenerate(draws) {
@@ -263,6 +277,34 @@ function setupPatterns(draws) {
   );
 }
 
+// How common each shape is among all lines, and how often it turned up in the real draws.
+function setupShapes(draws) {
+  const counted = shapeData?.[game.id];
+  if (!counted || !draws.length) return;
+  const share = (n) => `${((n / counted.total) * 100).toFixed(2)}%`;
+  const seen = Object.fromEntries(SHAPES.map((s) => [s.id, 0]));
+  let avoided = 0;
+  for (const { numbers } of draws) {
+    const f = measure([...numbers].sort((a, b) => a - b));
+    for (const s of SHAPES) if (s.hit(f)) seen[s.id]++;
+    if (!isTypical([...numbers].sort((a, b) => a - b))) avoided++;
+  }
+  const expected = (n) => ((n / counted.total) * draws.length).toFixed(1);
+  $('shapeIntro').textContent =
+    `All ${fmt(counted.total)} possible lines were counted. None of these shapes is impossible: each has the same chance as any other line. ` +
+    `"In real draws" is how many of the ${draws.length} draws so far had the shape, "Expected" is what chance alone gives.`;
+  $('shapeTable').replaceChildren(
+    row(['Shape', 'Generator', 'Lines', 'Share', 'In real draws', 'Expected'], 'th'),
+    ...SHAPES.map((s) =>
+      row([s.label, s.avoid ? 'avoids' : 'counts only', fmt(counted.counts[s.id]), share(counted.counts[s.id]), seen[s.id], expected(counted.counts[s.id])]),
+    ),
+    row(['Any shape the generator avoids', '', fmt(counted.avoided), share(counted.avoided), avoided, expected(counted.avoided)]),
+  );
+  $('shapeNote').textContent =
+    `Lines skip shapes that rarely turn up: three in a row, all odd or all even, all in one half, starting 1, 2, ending with the two highest numbers, or a sum in the outer 10%. ` +
+    `That leaves out ${share(counted.avoided)} of all ${fmt(counted.total)} lines. Every line still has the same chance of winning, so this does not improve your odds.`;
+}
+
 function extraPrizes(draw, line) {
   if (!game.extras) return [];
   return [['maxmillions', 'MaxMillions'], ['maxplus', 'MAXPLUS']].map(([field, name]) => {
@@ -331,14 +373,17 @@ function renderCheck() {
 
 function renderLogicTable({ logics, scoredDraws }) {
   if (!scoredDraws) return;
+  const tried = logics.filter((l) => l.eligible).length;
   $('ruleWindow').textContent =
     `The last ${scoredDraws} draws, each predicted from earlier draws only. Chance averages ${chanceHits().toFixed(2)}. ` +
-    'Rule 1 means whichever rule ranked first at the time.';
+    'Rule 1 means whichever rule ranked first at the time. ' +
+    `"Standard errors" says how far a logic is from chance: with ${tried} logics tried, the best one reaches about ${signed(bestByLuck(tried))} by luck alone, so only a lot more than that would mean something. ` +
+    'The last column is not stored in advance: each logic works out its line for the next draw from all results so far.';
   $('logicTable').replaceChildren(
-    row(['Logic', 'Average', 'Last 10', 'Best', 'Next line'], 'th'),
+    row(['Logic', 'Average', 'Last 10', 'Best', 'Standard errors', 'Line for the next draw'], 'th'),
     ...[...logics]
       .sort((a, b) => b.average - a.average)
-      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of ${PICK}`, l.line.join(' ')])),
+      .map((l) => row([l.name, l.average.toFixed(2), l.recent.toFixed(2), `${l.best} of ${PICK}`, signed(l.z), l.line.join(' ')])),
   );
 }
 
@@ -405,6 +450,7 @@ function render(draws) {
   setupPatterns(draws);
   setupCheck(draws, steps);
   setupScore(steps, weights);
+  setupShapes(draws);
   const chosen = $('extraDate').value;
   $('extraDate').replaceChildren(...[...draws].reverse().map((d) => new Option(d.date, d.date)));
   if (draws.some((d) => d.date === chosen)) $('extraDate').value = chosen;
@@ -430,24 +476,6 @@ async function loadDraws(file = game.file) {
   const latest = (list) => list.at(-1)?.date ?? '';
   return good.reduce((a, b) => (latest(b) > latest(a) || (latest(b) === latest(a) && JSON.stringify(b).length > JSON.stringify(a).length) ? b : a));
 }
-
-const showTokenState = () => {
-  $('tokenInfo').textContent = savedToken()
-    ? 'A token is saved. Update results now fetches from the lottery results page.'
-    : 'No token saved on this device.';
-};
-$('saveToken').onclick = () => {
-  const value = $('token').value.trim();
-  if (value) saveToken(value);
-  $('token').value = '';
-  showTokenState();
-};
-$('forgetToken').onclick = () => {
-  forgetToken();
-  showTokenState();
-};
-showTokenState();
-window.addEventListener('keys-changed', showTokenState);
 
 $('update').onclick = async () => {
   $('update').disabled = true;
@@ -511,7 +539,7 @@ function describeGame() {
 // Every line that existed before a draw, for checking a screenshot against it.
 function linesFor(date) {
   const lines = compareFor(current).logics
-    .filter((l) => l.shown)
+    .filter((l) => l.eligible)
     .map((l) => ({ name: l.name, line: l.history.find((h) => h.draw.date === date)?.line }))
     .filter((l) => l.line);
   const own = ($('checkLine').value.match(/\d+/g) ?? []).map(Number);
@@ -526,13 +554,13 @@ async function openGame(id) {
   describeGame();
   $('tabs').querySelector('[data-tab="generate"]').click();
   for (const field of ['updateInfo', 'extraInfo']) $(field).textContent = '';
-  $('extraLines').value = '';
-  $('extraResult').replaceChildren();
+  extrasPanel.reset();
   $('app').classList.add('loading');
   $('status').hidden = false;
   $('status').textContent = 'Loading results\u2026';
   try {
     const draws = await loadDraws();
+    shapeData ??= await fetch('data/shapes.json').then((r) => r.json()).catch(() => null);
     if (game.id !== id) return; // the visitor switched games while this was loading
     render(draws);
     $('status').hidden = true;
@@ -549,5 +577,6 @@ async function reload() {
   if (game.id === playing) render(draws);
 }
 
-setupExtras({ linesFor, reload });
+const extrasPanel = setupExtras({ linesFor, reload });
+setupSettings();
 startGate(openGame);

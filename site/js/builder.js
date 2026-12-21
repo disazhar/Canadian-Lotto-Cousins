@@ -1,6 +1,7 @@
 // Builds new strategies by mixing two or three methods, and keeps whichever has done best so far.
 import { POOL, PICK } from './combinations.js';
 import { STRATEGIES, activeStrategies, seeded } from './strategies.js';
+import { chooseLine } from './shapes.js';
 
 const WARM_UP = 10;
 
@@ -20,10 +21,12 @@ const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
 export const mixName = (mix) => mix.map((id) => labels[id]).join(' + ');
 
 // The PICK highest-scoring numbers of a mix; `tie` settles equal scores the same way everywhere.
-function lineFor(mix, scores, tie) {
+// Mixes are compared on their plain top lines (cheap); only the line that is shown avoids rare shapes.
+function lineFor(mix, scores, tie, avoidRare = false) {
   const total = Array.from({ length: POOL }, (_, i) => mix.reduce((sum, id) => sum + scores[id][i], tie[i] * 1e-6));
   const order = total.map((_, i) => i).sort((a, b) => total[b] - total[a]);
-  return order.slice(0, PICK).map((i) => i + 1).sort((a, b) => a - b);
+  const numbers = order.map((i) => i + 1);
+  return avoidRare ? chooseLine(numbers) : numbers.slice(0, PICK).sort((a, b) => a - b);
 }
 
 const tieFor = (date) => {
@@ -54,7 +57,7 @@ export function buildStrategy(steps, today, date, from) {
     const tie = tieFor(step.draw.date);
     if (t >= from) {
       const mix = best(step.scores);
-      history.push({ draw: step.draw, line: lineFor(mix, step.scores, tie), detail: mixName(mix) });
+      history.push({ draw: step.draw, line: lineFor(mix, step.scores, tie, true), detail: mixName(mix) });
     }
     if (t < WARM_UP) return;
     const winning = new Set(step.draw.numbers);
@@ -65,5 +68,5 @@ export function buildStrategy(steps, today, date, from) {
     });
   });
   const mix = best(today);
-  return { history, line: lineFor(mix, today, tieFor(date)), name: mixName(mix), tried: all.length };
+  return { history, line: lineFor(mix, today, tieFor(date), true), name: mixName(mix), tried: all.length };
 }

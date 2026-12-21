@@ -70,6 +70,7 @@ input { width: 100%; display: block; }
 #splash { min-height: 90vh; display: flex; flex-direction: column; justify-content: center; }
 #gateForm label { max-width: 18rem; margin: 0 auto .75rem; }
 .verses figure { margin: 1rem 0; padding: 1rem; background: var(--panel); color: var(--ink); border-radius: 12px; }
+#sound { margin-top: 1rem; }
 .verses blockquote { margin: .25rem 0; }
 .verses figcaption { font-size: .85rem; color: var(--muted); display: flex; gap: .5rem; justify-content: center; align-items: center; flex-wrap: wrap; }
 .choices { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin: 1.5rem 0; }
@@ -79,5 +80,9 @@ input { width: 100%; display: block; }
 #app.loading section { visibility: hidden; }
 textarea { font: inherit; width: 100%; display: block; padding: .4rem; border: 1px solid #c9c8c3; border-radius: 6px; }
 details { margin: .75rem 0; }
+.shots, .key { border: 1px solid var(--grid); border-radius: 8px; padding: .5rem .75rem; margin-bottom: .75rem; }
+.shots h4, .key h4 { margin: .25rem 0 .5rem; }
+.shots li { margin-bottom: .25rem; }
+code { word-break: break-all; }
 body[data-role="friend"] .admin-only { display: none; }
 [hidden] { display: none !important; }
