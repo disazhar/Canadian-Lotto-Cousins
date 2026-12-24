@@ -138,19 +138,26 @@ async function fetchArchive() {
 // Uses the Lottizen API when a key is set, otherwise the public results page.
 async function fetchDraws(backfill) {
   const key = process.env.RAPIDAPI_KEY;
-  if (!key || game.id !== 'lottomax') {
-    const found = await fetchFromPage(backfill);
-    if (game.id !== 'lottomax') return found;
-    return addMissing(found, await fetchArchive().catch(() => []));
+  let found;
+  if (!key || game.id !== 'lottomax') found = await fetchFromPage(backfill);
+  else {
+    const base = process.env.LOTTIZEN_API_URL || 'https://lottizen.com/api/v1';
+    const headers = { 'X-RapidAPI-Key': key };
+    if (process.env.RAPIDAPI_HOST) headers['X-RapidAPI-Host'] = process.env.RAPIDAPI_HOST;
+    const response = await fetch(`${base}/games/lotto-max/draws?from=${game.start}&limit=500`, { headers });
+    if (!response.ok) throw new Error(`Results API returned ${response.status}.`);
+    const { data } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Results API response has no data list.');
+    found = data.map(({ date, numbers, bonus }) => ({ date, numbers, bonus }));
   }
-  const base = process.env.LOTTIZEN_API_URL || 'https://lottizen.com/api/v1';
-  const headers = { 'X-RapidAPI-Key': key };
-  if (process.env.RAPIDAPI_HOST) headers['X-RapidAPI-Host'] = process.env.RAPIDAPI_HOST;
-  const response = await fetch(`${base}/games/lotto-max/draws?from=${game.start}&limit=500`, { headers });
-  if (!response.ok) throw new Error(`Results API returned ${response.status}.`);
-  const { data } = await response.json();
-  if (!Array.isArray(data)) throw new Error('Results API response has no data list.');
-  return data.map(({ date, numbers, bonus }) => ({ date, numbers, bonus }));
+  if (game.id !== 'lottomax') return found;
+  const archive = await fetchArchive().catch((error) => {
+    console.error(`Second source unavailable: ${error.message}`);
+    return [];
+  });
+  const merged = addMissing(found, archive);
+  console.log(`Second source: ${archive.length} draws read.`);
+  return merged;
 }
 
 function manualDraw(args, existing) {
