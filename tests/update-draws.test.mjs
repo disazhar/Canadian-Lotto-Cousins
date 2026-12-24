@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { merge, parseLines, parseResultsPage } from '../scripts/update-draws.mjs';
+import { addMissing, merge, parseArchivePage, parseLines, parseResultsPage } from '../scripts/update-draws.mjs';
 
 const draw = { date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 };
 
@@ -59,4 +59,23 @@ test('reads rows from the results page and skips incomplete ones', () => {
   assert.deepEqual(parseResultsPage(html), [{ date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 }]);
   const last = `<table>${row('2026-12-08', ['1', '2', '3', '4', '5', '6', '7', '8'])}</table>${cell('9')}`;
   assert.equal(parseResultsPage(last).length, 1);
+});
+
+const row = (date, nums) =>
+  `<tr><td><a href="/numbers/x">${date}</a></td><td><ul class="balls">${nums.map((n, i) => `<li class="ball ${i === 7 ? 'bonus-ball' : 'ball'}">${n}</li>`).join('')}</ul></td></tr>`;
+
+test('reads the archive page and adds only draws the main source lacks, when the shared ones agree', () => {
+  const page = row('December 22 2026', [3, 8, 9, 15, 25, 31, 32, 13]) + row('December 18 2026', [3, 5, 8, 15, 31, 33, 35, 47]);
+  const archive = parseArchivePage(page);
+  assert.deepEqual(archive[0], { date: '2026-12-22', numbers: [3, 8, 9, 15, 25, 31, 32], bonus: 13 });
+  const main = [
+    { date: '2026-12-08', numbers: [2, 4, 13, 24, 25, 41, 42], bonus: 18 },
+    { date: '2026-12-15', numbers: [14, 33, 34, 35, 38, 47, 50], bonus: 7 },
+    { date: '2026-12-18', numbers: [3, 5, 8, 15, 31, 33, 35], bonus: 47 },
+  ];
+  assert.equal(addMissing(main, archive).length, 3); // too few shared draws to trust
+  const shared = [...archive, ...main];
+  assert.equal(addMissing(main, shared).length, 4);
+  const wrong = [...archive, ...main.map((d, i) => (i ? d : { ...d, bonus: 1 }))];
+  assert.equal(addMissing(main, wrong).length, 3); // a disagreement rejects the whole archive
 });

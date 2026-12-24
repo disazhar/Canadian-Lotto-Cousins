@@ -55,3 +55,13 @@ test('pattern tests return probabilities', () => {
   for (const r of results) assert.ok(r.p >= 0 && r.p <= 1, r.name);
   assert.deepEqual(tests(draws.slice(0, 3)), []);
 });
+
+test('Toronto draw time is found in winter and summer, and the countdown splits into parts', async () => {
+  const { torontoInstant, nextDraw, countdown } = await import('../site/js/engine.js');
+  assert.equal(new Date(torontoInstant('2026-12-25')).toISOString(), '2026-12-26T03:30:00.000Z');
+  assert.equal(new Date(torontoInstant('2026-07-03')).toISOString(), '2026-07-04T02:30:00.000Z');
+  const after = nextDraw([2, 5], new Date('2026-12-26T04:00:00Z')); // Friday 11 p.m. Toronto: that draw is over
+  assert.equal(after.date, '2026-12-29');
+  assert.equal(nextDraw([2, 5], new Date('2026-12-24T07:07:00Z')).date, '2026-12-25');
+  assert.deepEqual(countdown(((1 * 24 + 2) * 3600 + 3 * 60 + 4) * 1000), { days: 1, hours: 2, minutes: 3, seconds: 4 });
+});

@@ -119,3 +119,37 @@ export function upcoming(draws, today) {
   while (!isDrawDay(date) || known.has(date)) date = addDays(date, 1);
   return { date, missing };
 }
+
+// Draws happen about 10:30 p.m. Toronto time.
+export const DRAW_HOUR = 22;
+export const DRAW_MINUTE = 30;
+
+const torontoOffset = (instant) => {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', timeZoneName: 'longOffset' })
+    .formatToParts(new Date(instant))
+    .find((p) => p.type === 'timeZoneName').value;
+  const [, sign, hours, minutes] = name.match(/GMT([+-])(\d\d):(\d\d)/) ?? [0, '+', '00', '00'];
+  return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) * 60000;
+};
+
+// The moment (ms since 1970) it is `hour:minute` on `date` in Toronto, winter and summer time included.
+export function torontoInstant(date, hour = DRAW_HOUR, minute = DRAW_MINUTE) {
+  const [y, m, d] = date.split('-').map(Number);
+  const local = Date.UTC(y, m - 1, d, hour, minute);
+  return local - torontoOffset(local - torontoOffset(local));
+}
+
+// The next draw that has not happened yet, for draws on the given weekdays (0 = Sunday).
+export function nextDraw(days, now = new Date()) {
+  let date = torontoToday(now);
+  for (let i = 0; i < 10; i++, date = addDays(date, 1)) {
+    const time = torontoInstant(date);
+    if (days.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) && time > now.getTime()) return { date, time };
+  }
+  return null;
+}
+
+export function countdown(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return { days: Math.floor(total / 86400), hours: Math.floor(total / 3600) % 24, minutes: Math.floor(total / 60) % 60, seconds: total % 60 };
+}

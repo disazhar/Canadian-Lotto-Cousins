@@ -1,0 +1,15 @@
+{
+  "name": "Lucky Cousins: Canadian Lottery",
+  "short_name": "Lucky Cousins",
+  "description": "Lucky numbers for Lotto Max and Ontario 49, for fun.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f4d36",
+  "theme_color": "#0f4d36",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

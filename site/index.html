@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lucky Cousins: Canadian Lottery</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0f4d36">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -29,6 +32,7 @@
   </div>
 
   <div id="games" class="front" hidden>
+    <div class="clock" data-clock="both" role="timer" aria-live="off"></div>
     <h1>Choose your game</h1>
     <div class="choices">
       <button id="openLotto" class="choice"><img src="img/lotto-max.webp" alt="" width="160" height="160"><span>Lotto Max</span></button>
@@ -86,6 +90,8 @@
     <p id="gameIntro"></p>
     <p id="notice" class="notice"></p>
   </header>
+
+  <div class="clock" data-clock="game" role="timer" aria-live="off"></div>
 
   <nav id="tabs">
     <button data-tab="generate" aria-selected="true">Generate</button>

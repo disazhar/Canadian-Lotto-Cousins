@@ -106,10 +106,43 @@ async function fetchFromPage(backfill) {
   return found;
 }
 
+// A second public archive (Lotto Max only). The first source can be a few days late, so rows it lacks are taken from here.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function parseArchivePage(html) {
+  return html.split('<tr').flatMap((chunk) => {
+    const row = chunk.split('</tr>')[0];
+    const when = row.match(/>(\w+) (\d{1,2}) (\d{4})<\/a>/);
+    const month = when ? MONTHS.indexOf(when[1]) + 1 : 0;
+    const values = [...row.matchAll(/<li class="ball[^"]*">(\d{1,2})<\/li>/g)].map((m) => Number(m[1]));
+    if (!month || values.length !== PICK + 1) return [];
+    const date = `${when[3]}-${String(month).padStart(2, '0')}-${String(when[2]).padStart(2, '0')}`;
+    return [{ date, numbers: values.slice(0, PICK), bonus: values[PICK] }];
+  });
+}
+
+// Extra rows are trusted only when every draw both sources list agrees, so a wrong source cannot slip in.
+export function addMissing(primary, archive) {
+  const same = (a, b) => a.numbers.join() === b.numbers.join() && a.bonus === b.bonus;
+  const known = new Map(primary.map((d) => [d.date, d]));
+  const shared = archive.filter((d) => known.has(d.date));
+  if (shared.length < 3 || shared.some((d) => !same(d, known.get(d.date)))) return primary;
+  return [...primary, ...archive.filter((d) => !known.has(d.date))];
+}
+
+async function fetchArchive() {
+  const response = await fetch('https://www.lottomaxnumbers.com/past-numbers', { headers: { 'User-Agent': 'lotto-results-bot' } });
+  if (!response.ok) throw new Error(`Archive page returned ${response.status}.`);
+  return parseArchivePage(await response.text());
+}
+
 // Uses the Lottizen API when a key is set, otherwise the public results page.
 async function fetchDraws(backfill) {
   const key = process.env.RAPIDAPI_KEY;
-  if (!key || game.id !== 'lottomax') return fetchFromPage(backfill);
+  if (!key || game.id !== 'lottomax') {
+    const found = await fetchFromPage(backfill);
+    if (game.id !== 'lottomax') return found;
+    return addMissing(found, await fetchArchive().catch(() => []));
+  }
   const base = process.env.LOTTIZEN_API_URL || 'https://lottizen.com/api/v1';
   const headers = { 'X-RapidAPI-Key': key };
   if (process.env.RAPIDAPI_HOST) headers['X-RapidAPI-Host'] = process.env.RAPIDAPI_HOST;
