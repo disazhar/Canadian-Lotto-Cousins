@@ -1,19 +1,12 @@
-// Front page: verses, password, Bismillah, then the choice of game.
-import { isLocked, openKeys, roleFor } from './access.js';
-import { forgetCousinsPassword, forgetGeminiKey, forgetToken, saveCousinsPassword, saveGeminiKey, saveToken, clearOwnNumbers, forgetPicksLogin } from './store.js';
+// Front page: verses, sign-in with name and password, Bismillah, then the choice of game.
+import { hashPassword } from './access.js';
+import { createApi } from './picks-api.js';
+import { MIN_PASSWORD, newSecret } from './secrets.js';
+import { forgetGeminiKey, forgetToken, clearOwnNumbers, forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const ROLE_KEY = 'luckyCousins.role';
 // Verse 1:1 is the Bismillah, so its recording is the one played on Enter.
 const BISMILLAH = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3';
-
-function session(action) {
-  try {
-    return action(sessionStorage);
-  } catch {
-    return null;
-  }
-}
 
 function show(id) {
   for (const name of ['gate', 'splash', 'games', 'settingsPage', 'app']) $(name).hidden = name !== id;
@@ -24,19 +17,10 @@ function applyRole(role) {
   document.body.dataset.role = role;
 }
 
-// Keys that arrive with the admin sign-in leave again at Lock or a friend sign-in.
+// Keys saved in Settings leave again at Lock.
 function forgetKeys() {
   forgetToken();
   forgetGeminiKey();
-  forgetCousinsPassword();
-  window.dispatchEvent(new Event('keys-changed'));
-}
-
-async function unlockKeys(vault, password) {
-  const { github, gemini, cousins } = await openKeys(vault, password);
-  if (github) saveToken(github);
-  if (gemini) saveGeminiKey(gemini);
-  if (cousins) saveCousinsPassword(cousins);
   window.dispatchEvent(new Event('keys-changed'));
 }
 
@@ -99,24 +83,35 @@ async function showVerses(player) {
 }
 
 export async function startGate(openGame) {
-  let config = {};
-  try {
-    config = await getJson('data/access.json');
-  } catch {
-    $('gateInfo').textContent = 'Could not load the page settings. Please reload.';
-    return;
-  }
-  const locked = isLocked(config);
+  const api = createApi();
   const player = new Audio();
-  $('passwordRow').hidden = !locked;
+  $('passwordRow').hidden = false;
 
   let restart = () => {};
   let checking = false;
+  let first = null;
+
+  const roleOf = (login) => (login.admin ? 'admin' : 'friend');
+
+  const loadNames = async () => {
+    try {
+      const { cousins } = await api.names();
+      $('gateName').replaceChildren(
+        ...cousins.map((c) => {
+          const option = new Option(c.name, c.name);
+          option.dataset.salt = c.salt;
+          return option;
+        }),
+      );
+      if (!cousins.length) $('gateInfo').textContent = 'No names have been added yet. Ask the admin.';
+    } catch (error) {
+      $('gateInfo').textContent = error.message;
+    }
+  };
 
   const enter = (role) => {
     player.pause();
     applyRole(role);
-    session((s) => s.setItem(ROLE_KEY, role));
     // The Bismillah plays on the splash; it stays up until the recording ends, for at most 7 seconds.
     const bismillah = new Audio(BISMILLAH);
     const heard = bismillah.play().then(
@@ -128,25 +123,57 @@ export async function startGate(openGame) {
     Promise.all([wait(1800), Promise.race([heard, wait(7000)])]).then(() => show('games'));
   };
 
+  const finish = (login) => {
+    savePicksLogin(login);
+    $('gateInfo').textContent = '';
+    enter(roleOf(login));
+  };
+
+  const chooseOwn = async () => {
+    const password = $('firstNew').value;
+    if (password.length < MIN_PASSWORD) return ($('gateInfo').textContent = `The password needs ${MIN_PASSWORD} or more characters.`);
+    if (password !== $('firstAgain').value) return ($('gateInfo').textContent = 'The two passwords are not the same.');
+    await api.changePassword(first.token, { oldKey: first.oldKey, ...(await newSecret(password)) });
+    const login = { token: first.token, name: first.name, admin: first.admin };
+    first = null;
+    $('firstNew').value = $('firstAgain').value = '';
+    $('firstRow').hidden = true;
+    $('passwordRow').hidden = false;
+    finish(login);
+  };
+
+  const signIn = async () => {
+    const option = $('gateName').selectedOptions[0];
+    const password = $('password').value;
+    if (!option || !password) return ($('gateInfo').textContent = 'Choose your name and type your password.');
+    const key = await hashPassword(password, option.dataset.salt);
+    const { token, name, admin, mustChange } = await api.login(option.value, key);
+    $('password').value = '';
+    $('gateCount').textContent = '';
+    if (!mustChange) return finish({ token, name, admin });
+    first = { token, name, admin, oldKey: key };
+    $('passwordRow').hidden = true;
+    $('firstRow').hidden = false;
+    $('gateInfo').textContent = `Welcome, ${name}. Choose your own password to continue.`;
+  };
+
   $('gateForm').onsubmit = async (event) => {
     event.preventDefault();
     if (checking) return;
-    if (!locked) return enter('admin');
     checking = true;
     try {
-      $('gateInfo').textContent = 'Checking…';
-      const password = $('password').value;
-      const role = await roleFor(password, config);
-      $('password').value = '';
-      $('gateInfo').textContent = role ? '' : 'That password is not right.';
-      if (!role) return;
-      if (config.keys && role === 'admin') await unlockKeys(config.keys, password).catch(forgetKeys);
-      else if (config.keys) forgetKeys();
-      enter(role);
+      $('gateInfo').textContent = 'Checking\u2026';
+      await (first ? chooseOwn() : signIn());
+    } catch (error) {
+      $('gateInfo').textContent = error.message;
+      if (!first) loadNames();
     } finally {
       checking = false;
     }
   };
+  $('gateShow').onchange = () => ($('password').type = $('gateShow').checked ? 'text' : 'password');
+  $('password').oninput = () => ($('gateCount').textContent = `${$('password').value.length} characters typed`);
+  loadNames();
 
   const open = (id) => {
     show('app');
@@ -157,22 +184,28 @@ export async function startGate(openGame) {
   $('back').onclick = () => show('games');
   $('openSettings').onclick = () => document.body.dataset.role === 'admin' && show('settingsPage');
   $('settingsBack').onclick = () => show('games');
-  $('lock').onclick = () => {
-    if (config.keys) forgetKeys();
-    session((s) => s.removeItem(ROLE_KEY));
+  const lock = (message = '') => {
+    forgetKeys();
     clearOwnNumbers();
     forgetPicksLogin();
+    first = null;
+    $('firstRow').hidden = true;
+    $('passwordRow').hidden = false;
     show('gate');
+    $('gateInfo').textContent = message;
+    loadNames();
     restart();
   };
+  $('lock').onclick = () => lock();
+  window.addEventListener('session-expired', () => lock('Please sign in again.'));
 
   // Loaded last and not awaited, so the form works while the verses are still arriving.
   showVerses(player).then((start) => (restart = start), () => {});
 
   // A reload keeps you in until the tab is closed.
-  const remembered = session((s) => s.getItem(ROLE_KEY));
+  const remembered = savedPicksLogin();
   if (remembered) {
-    applyRole(remembered);
+    applyRole(roleOf(remembered));
     show('games');
   }
 }

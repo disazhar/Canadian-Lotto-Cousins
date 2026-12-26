@@ -1,5 +1,6 @@
 // The Picks tab: sign in as a cousin, see everyone's numbers for the next draw, add, edit and delete your own.
 import { hashPassword } from './access.js';
+import { MIN_PASSWORD, newSecret } from './secrets.js';
 import { nextDraw } from './engine.js';
 import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
@@ -15,7 +16,6 @@ let boxes = null;
 let editing = null;
 let date = '';
 let timer = null;
-let first = null;
 
 function node(tag, text, className) {
   const made = document.createElement(tag);
@@ -24,6 +24,10 @@ function node(tag, text, className) {
   return made;
 }
 
+const expire = () => {
+  forgetPicksLogin();
+  window.dispatchEvent(new Event('session-expired'));
+};
 const say = (text) => ($('boardInfo').textContent = text);
 const when = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'long', day: 'numeric' });
 const dayText = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -36,52 +40,6 @@ function chips(numbers, hits = []) {
 
 let draws = [];
 export const setPicksDraws = (list) => (draws = list);
-
-function showLogin(message = '') {
-  $('boardMain').hidden = true;
-  $('boardFirst').hidden = true;
-  $('boardLogin').hidden = false;
-  say(message);
-  api.names().then(
-    ({ cousins }) => {
-      $('boardName').replaceChildren(
-        ...cousins.map((c) => {
-          const option = new Option(c.name, c.name);
-          option.dataset.salt = c.salt;
-          return option;
-        }),
-      );
-      if (!cousins.length) say('No cousins have been added yet. Ask the admin.');
-    },
-    (error) => say(error.message),
-  );
-}
-
-async function signIn() {
-  const option = $('boardName').selectedOptions[0];
-  const password = $('boardPassword').value;
-  if (!option || !password) return say('Choose your name and type your password.');
-  $('boardSignIn').disabled = true;
-  say('Signing in\u2026');
-  try {
-    const key = await hashPassword(password, option.dataset.salt);
-    const { token, name, admin, mustChange } = await api.login(option.value, key);
-    $('boardPassword').value = '';
-    $('boardCount').textContent = '';
-    if (mustChange) {
-      first = { token, name, admin, oldKey: key };
-      $('boardLogin').hidden = true;
-      $('boardFirst').hidden = false;
-      return say(`Welcome, ${name}. Choose your own password to continue.`);
-    }
-    savePicksLogin({ token, name, admin });
-    say('');
-    await openPicks();
-  } catch (error) {
-    say(error.message);
-  }
-  $('boardSignIn').disabled = false;
-}
 
 function resetForm() {
   editing = null;
@@ -247,14 +205,11 @@ async function drawDates(me) {
 
 async function load() {
   const me = savedPicksLogin();
-  if (!me) return showLogin();
+  if (!me) return expire();
   try {
     draw(await api.board(me.token, game.id, date), me);
   } catch (error) {
-    if (error.status === 401) {
-      forgetPicksLogin();
-      return showLogin('Please sign in again.');
-    }
+    if (error.status === 401) return expire();
     say(error.message);
   }
 }
@@ -268,10 +223,8 @@ async function act(work, done) {
     await load();
     return true;
   } catch (error) {
-    if (error.status === 401) {
-      forgetPicksLogin();
-      showLogin('Please sign in again.');
-    } else say(error.by ? `${error.message} Pick a different line.` : error.message);
+    if (error.status === 401) expire();
+     else say(error.by ? `${error.message} Pick a different line.` : error.message);
     return false;
   }
 }
@@ -285,34 +238,7 @@ async function save() {
   if (worked) resetForm();
 }
 
-const randomSalt = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const MIN_PASSWORD = 8;
-
-async function newSecret(password) {
-  const salt = randomSalt();
-  return { salt, key: await hashPassword(password, salt) };
-}
-
 export function setupPicks() {
-  $('firstShow').onchange = () => ($('firstNew').type = $('firstAgain').type = $('firstShow').checked ? 'text' : 'password');
-  $('firstSave').onclick = async () => {
-    const password = $('firstNew').value;
-    if (password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
-    if (password !== $('firstAgain').value) return say('The two passwords are not the same.');
-    try {
-      await api.changePassword(first.token, { oldKey: first.oldKey, ...(await newSecret(password)) });
-      savePicksLogin({ token: first.token, name: first.name, admin: first.admin });
-      first = null;
-      $('firstNew').value = $('firstAgain').value = '';
-      $('boardFirst').hidden = true;
-      say('Your password is saved.');
-      await openPicks();
-    } catch (error) {
-      say(error.message);
-    }
-  };
-  $('boardPassword').oninput = () => ($('boardCount').textContent = `${$('boardPassword').value.length} characters typed`);
-  $('boardShow').onchange = () => ($('boardPassword').type = $('boardShow').checked ? 'text' : 'password');
   $('accSave').onclick = async () => {
     const me = savedPicksLogin();
     const oldPassword = $('accOld').value;
@@ -322,12 +248,6 @@ export function setupPicks() {
     const mine = cousins.find((c) => c.name === me.name);
     const worked = await act(async () => api.changePassword(me.token, { oldKey: await hashPassword(oldPassword, mine.salt), ...(await newSecret(password)) }), 'Your password was changed.');
     if (worked) $('accOld').value = $('accNew').value = '';
-  };
-  $('boardSignIn').onclick = signIn;
-  $('boardPassword').onkeydown = (event) => event.key === 'Enter' && signIn();
-  $('boardSignOut').onclick = () => {
-    forgetPicksLogin();
-    showLogin();
   };
   $('boardSave').onclick = save;
   $('boardCancel').onclick = resetForm;
@@ -341,8 +261,7 @@ export async function openPicks() {
   resetForm();
   const me = savedPicksLogin();
   $('boardIntro').textContent = `Everyone signed in can see everyone's numbers. Each cousin has their own password.`;
-  if (!me) return showLogin();
-  $('boardLogin').hidden = true;
+  if (!me) return expire();
   $('boardMain').hidden = false;
   $('boardWho').textContent = me.name + (me.admin ? ' (admin)' : '');
   say('');

@@ -18,10 +18,8 @@ Admins keep the keys in **Settings** (a free [Gemini key](https://aistudio.googl
 ## Unusual shapes
 Generated lines skip rare shapes (three in a row, all odd or all even, all in one half, 1 2 first, the two highest last, only numbers 31 or under, sum in the outer 10%) and lines that have already won. `node scripts/shape-counts.mjs` counts every possible line and writes `site/data/shapes.json`. Every line still has the same chance of winning.
 
-## Passwords
-Run `node scripts/set-password.mjs`, then commit and push `site/data/access.json`. One password is shared with the cousins; the admin password also shows the admin tools and the Settings page, where both passwords can be changed later. This only locks the screen: the site's files are public.
-
-If `.env` holds `ADMIN_GITHUB_TOKEN` and `GEMINI_API_KEY`, the script also stores them in `access.json`, encrypted with the admin password (14+ characters). Signing in as admin then unlocks them on that device, and Lock removes them. Anyone can download that file and try passwords against it, so use a long passphrase. After changing a key or password, run the script again.
+## Signing in
+Everyone signs in on the front page with their name and their own password. The picks service (see below) keeps the names. An admin adds cousins in Settings > Cousins (name plus a first password), and each cousin chooses their own password at first sign-in. An admin can give another cousin admin rights, which shows Settings and the admin tools. The GitHub token and Gemini key are pasted once per device in Settings > Keys and removed by Lock. This only locks the screen: the site's files are public.
 
 ## Publish on GitHub Pages
 1. Create a GitHub repository and push this folder to its `main` branch.

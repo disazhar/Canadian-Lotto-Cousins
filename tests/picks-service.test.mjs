@@ -137,6 +137,12 @@ test('admin adds, resets and removes cousins; anyone changes their own password'
   assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('1'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 403);
   assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('b'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 200);
   assert.ok((await signIn(env, 'Bilal', 'f')).token);
+  assert.equal((await call(env, 'GET', '/admin/cousins', null, bilal)).status, 403);
+  assert.deepEqual((await call(env, 'GET', '/admin/cousins', null, amina)).data.cousins.find((c) => c.name === 'Bilal'), { name: 'Bilal', admin: false });
+  assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Bilal', admin: true }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Amina', admin: false }, amina)).status, 400);
+  assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Bilal', admin: true }, amina)).status, 200);
+  assert.equal((await signIn(env, 'Bilal', 'f')).admin, true);
   assert.equal((await call(env, 'DELETE', '/admin/cousins/Amina', null, amina)).status, 400);
   assert.equal((await call(env, 'DELETE', '/admin/cousins/Dana', null, amina)).status, 200);
 });

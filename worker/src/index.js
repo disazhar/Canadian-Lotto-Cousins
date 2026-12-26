@@ -243,6 +243,19 @@ async function route(request, env, now) {
     needAdmin(me);
     return saveCousin(env, await body(request), now, { create: false });
   }
+  if (method === 'GET' && path === '/admin/cousins') {
+    needAdmin(me);
+    return { cousins: (await all(env.DB, 'SELECT name, is_admin FROM cousins ORDER BY name')).map((r) => ({ name: r.name, admin: Boolean(r.is_admin) })) };
+  }
+  if (method === 'POST' && path === '/admin/cousins/role') {
+    needAdmin(me);
+    const data = await body(request);
+    const name = cleanName(data.name);
+    if (name.toLowerCase() === me.name.toLowerCase()) refuse(400, 'You cannot change your own admin rights.');
+    const done = await run(env.DB, 'UPDATE cousins SET is_admin = ? WHERE name = ?', data.admin ? 1 : 0, name);
+    if (!done.meta.changes) refuse(404, `${name} was not found.`);
+    return { ok: true };
+  }
   const gone = path.match(/^\/admin\/cousins\/(.+)$/);
   if (method === 'DELETE' && gone) {
     needAdmin(me);

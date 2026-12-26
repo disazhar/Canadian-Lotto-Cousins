@@ -18,7 +18,18 @@
     <p class="arabic big" lang="ar" dir="rtl">بِسْمِ اللَّهِ</p>
     <p>With best wishes, and may Allah bless you.</p>
     <form id="gateForm">
-      <label id="passwordRow" hidden>Password <input id="password" type="password" autocomplete="current-password"></label>
+      <div id="passwordRow" hidden>
+        <label>Your name <select id="gateName"></select></label>
+        <label>Your password <input id="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <label class="inline"><input id="gateShow" type="checkbox"> Show what I type</label>
+        <p id="gateCount" class="small" aria-live="polite"></p>
+      </div>
+      <div id="firstRow" hidden>
+        <h3>Choose your own password</h3>
+        <p class="small">The admin gave you a first password. Pick one only you know (8 or more characters). You will use it from now on.</p>
+        <label>New password <input id="firstNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
+        <label>Type it again <input id="firstAgain" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
+      </div>
       <button class="action" type="submit">Enter</button>
       <p id="gateInfo" role="status"></p>
     </form>
@@ -51,12 +62,11 @@
     <nav id="settingsTabs" class="tabs" aria-label="Settings sections">
       <button type="button" data-spane="keys" aria-selected="true">Keys</button>
       <button type="button" data-spane="cousins" aria-selected="false">Cousins</button>
-      <button type="button" data-spane="passwords" aria-selected="false">Passwords</button>
     </nav>
     <div class="panel">
       <div data-pane="keys">
       <h3>Admin keys</h3>
-      <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
+      <p class="small">Paste each key once on this device. They stay only in this browser, and Lock takes them away again.</p>
       <div class="key">
         <h4>GitHub token</h4>
         <p>Saved key: <code id="tokenValue"></code> <button id="tokenShow" type="button">Show</button></p>
@@ -79,36 +89,16 @@
       </div>
       <div data-pane="cousins" hidden>
       <h3>Picks board cousins</h3>
-      <p class="small">Add the cousins who use the Picks tab, reset a forgotten password, or remove someone. Sign in here with your picks admin name and password (different from the lock passwords below).</p>
-      <div id="peopleLogin" hidden>
-        <label>Your name <select id="peopleSelect"></select></label>
-        <label>Your picks password <input id="peopleLoginPass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
-        <label class="inline"><input id="peopleReveal" type="checkbox"> Show what I type</label>
-        <p id="peopleCount" class="small" aria-live="polite"></p>
-        <button id="peopleSignIn" class="action" type="button">Sign in</button>
-      </div>
-      <div id="peopleMain" hidden>
+      <p class="small">Add the cousins who use the Picks tab, reset a forgotten password, or remove someone. You are signed in as admin, so you can add cousins, reset passwords, remove people and give someone admin rights.</p>
+      <div id="peopleMain">
         <div id="peopleList"></div>
         <h4>Add a cousin</h4>
         <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
         <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
         <button id="peopleAdd" type="button">Add cousin</button>
-        <p class="small">Tell each cousin their first password yourself. The first time they sign in on the Picks tab, the app asks them to choose their own password.</p>
+        <p class="small">Tell each cousin their first password yourself. The first time they sign in, the app asks them to choose their own password. Someone with admin rights sees Settings and the admin tools.</p>
       </div>
       <p id="peopleInfo" class="small" role="status"></p>
-
-      </div>
-      <div data-pane="passwords" hidden>
-      <h3>Passwords</h3>
-      <p>Current cousins password: <code id="cousinsValue"></code> <button id="cousinsShow" type="button">Show</button></p>
-      <p id="cousinsInfo" class="small" role="status"></p>
-      <p class="small">The password for cousins lets them in without the admin tools. Leave a box empty to keep that password. The change reaches everyone in about a minute. It needs the GitHub token above.</p>
-      <label>Your current admin password <input id="pwCurrent" type="password" autocomplete="current-password"></label>
-      <label>New cousins password (8 or more characters) <input id="pwFriend" type="password" autocomplete="new-password"></label>
-      <label>New admin password (14 or more characters when keys are saved) <input id="pwAdmin" type="password" autocomplete="new-password"></label>
-      <label class="inline"><input id="pwReveal" type="checkbox"> Show what I type</label>
-      <button id="pwSave" class="action" type="button">Change passwords</button>
-      <p id="pwInfo" class="small" role="status"></p>
       </div>
     </div>
   </div>
@@ -232,23 +222,8 @@
     <section id="board" hidden>
       <h2>Picks</h2>
       <p id="boardIntro" class="small"></p>
-      <div id="boardLogin" hidden>
-        <label>Your name <select id="boardName"></select></label>
-        <label>Your password <input id="boardPassword" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-        <label class="inline"><input id="boardShow" type="checkbox"> Show what I type</label>
-        <p id="boardCount" class="small" aria-live="polite"></p>
-        <button id="boardSignIn" class="action" type="button">Sign in</button>
-      </div>
-      <div id="boardFirst" hidden>
-        <h3>Choose your own password</h3>
-        <p class="small">The admin gave you a first password. Pick one only you know (8 or more characters). You will use it from now on.</p>
-        <label>New password <input id="firstNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
-        <label>Type it again <input id="firstAgain" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
-        <label class="inline"><input id="firstShow" type="checkbox"> Show what I type</label>
-        <button id="firstSave" class="action" type="button">Save my password</button>
-      </div>
       <div id="boardMain" hidden>
-        <p>Signed in as <strong id="boardWho"></strong> <button id="boardSignOut" type="button">Sign out</button></p>
+        <p>Signed in as <strong id="boardWho"></strong></p>
         <h3 id="boardTitle"></h3>
         <p id="boardCutoff" class="small"></p>
         <div id="boardList"></div>
