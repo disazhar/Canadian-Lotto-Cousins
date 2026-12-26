@@ -35,9 +35,9 @@ test('too little history gives no rules instead of failing', () => {
   assert.deepEqual(findRules(draws.slice(0, 12), '2027-01-01'), { steps: [], next: [] });
 });
 
-test('comparison highlights the shown line with the best record', () => {
+test('comparison picks the eligible logic with the best full record', () => {
   const { logics, top, scoredDraws } = compare(draws, '2027-01-01');
   assert.equal(scoredDraws, draws.length - FIRST_SCORED);
   assert.ok(logics.every((l) => valid(l.line) && l.history.length === scoredDraws));
-  assert.equal(top.average, Math.max(...logics.filter((l) => l.shown).map((l) => l.average)));
+  assert.equal(top.average, Math.max(...logics.filter((l) => l.eligible && l.history.length === scoredDraws).map((l) => l.average)));
 });
