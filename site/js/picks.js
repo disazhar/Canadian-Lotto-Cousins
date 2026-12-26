@@ -56,7 +56,7 @@ function pickRow(pick, view, me, lotto) {
   const title = lotto ? (pick.kind === 'group' ? `Group line (${pick.name})` : `Suggested by ${pick.name}`) : pick.name;
   const head = node('p', undefined, 'pick-head');
   head.append(node('strong', title));
-  if (lotto) head.append(' ', node('span', STATUS[pick.status], `status ${pick.status}`));
+  head.append(' ', node('span', STATUS[pick.status], `status ${pick.status}`));
   const actions = node('p', undefined, 'pick-actions');
   if (!view.locked && (pick.name === me.name || me.admin)) {
     const edit = node('button', 'Edit');
@@ -75,7 +75,28 @@ function pickRow(pick, view, me, lotto) {
     remove.onclick = () => act(() => api.remove(me.token, pick.id), 'Deleted.');
     actions.append(edit, ' ', remove);
   }
-  if (lotto && me.admin) {
+  if (lotto && pick.kind === 'extra') {
+    const voters = pick.voters ?? [];
+    const total = 1 + voters.length;
+    head.append(' ', node('span', `\u{1F44D} ${total}`, 'votes'));
+    const people = [pick.name, ...voters].join(', ');
+    card.append(node('p', `${total} cousin${total === 1 ? ' wants' : 's want'} this line: ${people}.`, 'small'));
+    const ownLine = view.picks.some((p) => p.kind === 'extra' && p.name === me.name);
+    if (!view.locked && pick.name !== me.name) {
+      if (voters.includes(me.name)) {
+        const back = node('button', 'Take my vote back');
+        back.type = 'button';
+        back.onclick = () => act(() => api.unvote(me.token, pick.id), 'Your vote was taken back.');
+        actions.append(' ', back);
+      } else if (!ownLine) {
+        const vote = node('button', 'I want this line too');
+        vote.type = 'button';
+        vote.onclick = () => act(() => api.vote(me.token, pick.id), 'Your vote was counted.');
+        actions.append(' ', vote);
+      }
+    }
+  }
+  if (me.buyer) {
     for (const [value, label] of [['bought', 'Bought'], ['not_bought', 'Not bought']]) {
       if (pick.status === value) continue;
       const button = node('button', `Mark ${label.toLowerCase()}`);
@@ -84,7 +105,7 @@ function pickRow(pick, view, me, lotto) {
       actions.append(' ', button);
     }
   }
-  card.append(head, chips(pick.numbers));
+  card.prepend(head, chips(pick.numbers));
   if (actions.childNodes.length) card.append(actions);
   return card;
 }
@@ -266,7 +287,16 @@ export async function openPicks() {
   date = next.date;
   boxes = createBoxes($('boardBoxes'), game.pick, game.pool);
   resetForm();
-  const me = savedPicksLogin();
+  let me = savedPicksLogin();
+  if (me) {
+    try {
+      const fresh = await api.me(me.token);
+      me = { ...me, admin: fresh.admin, buyer: fresh.buyer };
+      savePicksLogin(me);
+    } catch (error) {
+      if (error.status === 401) return expire();
+    }
+  }
   $('boardIntro').textContent = `Everyone signed in can see everyone's numbers. Each cousin has their own password.`;
   if (!me) return expire();
   $('boardMain').hidden = false;

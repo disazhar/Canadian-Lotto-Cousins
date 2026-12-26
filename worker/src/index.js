@@ -106,8 +106,8 @@ async function saveCousin(env, data, now, { create, own = false }) {
 
 const parseLine = (text) => text.split(',').map(Number);
 
-function showPick(row) {
-  return { id: row.id, name: row.name, numbers: parseLine(row.numbers), kind: row.kind, status: row.status, updated: row.updated_at };
+function showPick(row, voters = []) {
+  return { id: row.id, name: row.name, numbers: parseLine(row.numbers), kind: row.kind, status: row.status, voters, updated: row.updated_at };
 }
 
 function gameAndDate(game, date, now) {
@@ -127,10 +127,12 @@ async function board(env, url, now) {
     game,
     date,
   );
+  const voteRows = await all(env.DB, 'SELECT v.pick_id, c.name FROM votes v JOIN cousins c ON c.id = v.cousin_id JOIN picks p ON p.id = v.pick_id WHERE p.game = ? AND p.draw_date = ? ORDER BY c.name', game, date);
+  const votersOf = (id) => voteRows.filter((v) => v.pick_id === id).map((v) => v.name);
   const set = await one(env.DB, 'SELECT 1 AS x FROM share_set WHERE draw_date = ?', date);
   const shares = set ? (await all(env.DB, 'SELECT c.name FROM shares s JOIN cousins c ON c.id = s.cousin_id WHERE s.draw_date = ? ORDER BY c.name', date)).map((r) => r.name) : null;
   const cousins = (await all(env.DB, 'SELECT name FROM cousins ORDER BY name')).map((r) => r.name);
-  return { game, date, locked: locked(date, now), cutoff: cutoff(date), picks: rows.map(showPick), shares, cousins };
+  return { game, date, locked: locked(date, now), cutoff: cutoff(date), picks: rows.map((r) => showPick(r, votersOf(r.id))), shares, cousins };
 }
 
 async function addPick(env, me, data, now) {
@@ -151,13 +153,43 @@ async function addPick(env, me, data, now) {
   if (game === 'lottomax' && kind === 'extra' && (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", game, date, me.id))) {
     refuse(409, 'You already have a line for this draw. Only one per person: edit or delete it to choose another.');
   }
+  if (game === 'lottomax' && kind === 'extra' && (await myVote(env, me, game, date))) {
+    refuse(409, 'You already voted for a line in this draw. Take your vote back first to suggest your own.');
+  }
   const mine = await one(env.DB, 'SELECT COUNT(*) AS n FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ?', game, date, me.id);
   if (mine.n >= MAX_PICKS) refuse(409, `You already have ${MAX_PICKS} picks for this draw.`);
   const text = numbers.join(',');
-  const clash = await one(env.DB, 'SELECT c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ?', game, date, text);
+  const clash = await one(env.DB, 'SELECT p.id, p.kind, c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ?', game, date, text);
+  if (clash && game === 'lottomax' && kind === 'extra' && clash.kind === 'extra') return castVote(env, me, clash.id, now);
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   const done = await run(env.DB, 'INSERT INTO picks (game, draw_date, cousin_id, numbers, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', game, date, me.id, text, kind, now, now);
   return { id: done.meta.last_row_id, numbers, kind };
+}
+
+const myVote = (env, me, game, date) =>
+  one(env.DB, 'SELECT v.pick_id FROM votes v JOIN picks p ON p.id = v.pick_id WHERE v.cousin_id = ? AND p.game = ? AND p.draw_date = ?', me.id, game, date);
+
+// A vote says "I want this line too". Each cousin has one line choice per Lotto Max draw: their own suggestion, or one vote.
+async function castVote(env, me, id, now) {
+  const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
+  if (!row || row.game !== 'lottomax' || row.kind !== 'extra') return refuse(404, 'That suggested line was not found.');
+  if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
+  if (row.cousin_id === me.id) refuse(409, 'That is your own line.');
+  if (await one(env.DB, "SELECT id FROM picks WHERE game = 'lottomax' AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", row.draw_date, me.id)) {
+    refuse(409, 'You already have your own line for this draw. Delete it first to vote for another.');
+  }
+  const earlier = await myVote(env, me, row.game, row.draw_date);
+  if (earlier) await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', earlier.pick_id, me.id);
+  await run(env.DB, 'INSERT OR IGNORE INTO votes (pick_id, cousin_id) VALUES (?, ?)', id, me.id);
+  return { id, voted: true };
+}
+
+async function takeVoteBack(env, me, id, now) {
+  const row = await one(env.DB, 'SELECT draw_date FROM picks WHERE id = ?', id);
+  if (!row) return refuse(404, 'That pick was not found.');
+  if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
+  await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', id, me.id);
+  return { id, voted: false };
 }
 
 async function ownPick(env, me, id, now) {
@@ -180,15 +212,15 @@ async function editPick(env, me, id, data, now) {
   const clash = await one(env.DB, 'SELECT c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ? AND p.id != ?', row.game, row.draw_date, text, id);
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   await run(env.DB, "UPDATE picks SET numbers = ?, status = 'open', updated_at = ? WHERE id = ?", text, now, id);
+  await run(env.DB, 'DELETE FROM votes WHERE pick_id = ?', id);
   return { id, numbers };
 }
 
 async function setStatus(env, me, id, data, now) {
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
-  if (row.game === 'lottomax') needAdmin(me);
-  else if (!me.admin && !me.buyer) refuse(403, 'Only the buyer or an admin can do that.');
-  else if (locked(row.draw_date, now)) refuse(423, 'That draw is closed, so its lines can no longer be marked.');
+  if (!me.buyer) refuse(403, 'Only the buyer can mark lines bought.');
+  if (locked(row.draw_date, now)) refuse(423, 'That draw is closed, so its lines can no longer be marked.');
   if (!['open', 'bought', 'not_bought'].includes(data.status)) refuse(400, 'The status must be open, bought or not_bought.');
   await run(env.DB, 'UPDATE picks SET status = ?, updated_at = ? WHERE id = ?', data.status, now, id);
   return { id, status: data.status };
@@ -233,7 +265,7 @@ async function route(request, env, now) {
   }
   if (method === 'POST' && path === '/picks') return addPick(env, me, await body(request), now);
 
-  const pick = path.match(/^\/picks\/(\d+)(\/status)?$/);
+  const pick = path.match(/^\/picks\/(\d+)(\/status|\/vote)?$/);
   if (pick) {
     const id = Number(pick[1]);
     if (method === 'PUT' && !pick[2]) return editPick(env, me, id, await body(request), now);
@@ -242,7 +274,9 @@ async function route(request, env, now) {
       await run(env.DB, 'DELETE FROM picks WHERE id = ?', id);
       return { ok: true };
     }
-    if (method === 'POST' && pick[2]) return setStatus(env, me, id, await body(request), now);
+    if (method === 'POST' && pick[2] === '/status') return setStatus(env, me, id, await body(request), now);
+    if (method === 'POST' && pick[2] === '/vote') return castVote(env, me, id, now);
+    if (method === 'DELETE' && pick[2] === '/vote') return takeVoteBack(env, me, id, now);
   }
 
   if (method === 'POST' && path === '/shares') return setShares(env, me, await body(request), now);

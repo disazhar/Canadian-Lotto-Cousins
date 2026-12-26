@@ -2,10 +2,12 @@
 import { hashPassword } from './access.js';
 import { createApi } from './picks-api.js';
 import { MIN_PASSWORD, newSecret } from './secrets.js';
-import { forgetGeminiKey, forgetToken, clearOwnNumbers, forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
+import { stored, forgetGeminiKey, forgetToken, clearOwnNumbers, forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 // Verse 1:1 is the Bismillah, so its recording is the one played on Enter.
+// The name used last time is selected again, so nobody has to hunt for it in the list.
+const LAST_NAME = 'luckyCousins.lastName';
 const BISMILLAH = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3';
 
 function show(id) {
@@ -114,6 +116,8 @@ export async function startGate(openGame) {
           return option;
         }),
       );
+      const last = stored((s) => s.getItem(LAST_NAME));
+      if (last && cousins.some((c) => c.name === last)) $('gateName').value = last;
       if (!cousins.length) $('gateInfo').textContent = 'No names have been added yet. Ask the admin.';
       syncFresh();
     } catch (error) {
@@ -148,11 +152,12 @@ export async function startGate(openGame) {
     let login;
     if (first) {
       await api.changePassword(first.token, { oldKey: first.oldKey, ...(await newSecret(password)) });
-      login = { token: first.token, name: first.name, admin: first.admin };
+      login = { token: first.token, name: first.name, admin: first.admin, buyer: first.buyer };
     } else {
       const secret = await newSecret(password);
       const claimed = await api.claim($('gateName').value, secret.salt, secret.key);
-      login = { token: claimed.token, name: claimed.name, admin: claimed.admin };
+      login = { token: claimed.token, name: claimed.name, admin: claimed.admin, buyer: claimed.buyer };
+      stored((s) => s.setItem(LAST_NAME, claimed.name));
     }
     first = null;
     $('firstNew').value = $('firstAgain').value = '';
@@ -165,11 +170,12 @@ export async function startGate(openGame) {
     const password = $('password').value;
     if (!option || !password) return ($('gateInfo').textContent = 'Choose your name and type your password.');
     const key = await hashPassword(password, option.dataset.salt);
-    const { token, name, admin, mustChange } = await api.login(option.value, key);
+    const { token, name, admin, buyer, mustChange } = await api.login(option.value, key);
+    stored((s) => s.setItem(LAST_NAME, name));
     $('password').value = '';
     $('gateCount').textContent = '';
-    if (!mustChange) return finish({ token, name, admin });
-    first = { token, name, admin, oldKey: key };
+    if (!mustChange) return finish({ token, name, admin, buyer });
+    first = { token, name, admin, buyer, oldKey: key };
     $('passwordRow').hidden = true;
     $('firstRow').hidden = false;
     $('firstNote').textContent = 'The admin gave you a first password. Choose one only you know (8 or more characters). You will use it from now on.';

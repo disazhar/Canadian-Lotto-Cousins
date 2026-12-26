@@ -117,12 +117,23 @@ body[data-role="friend"] .admin-only { display: none; }
 .pick-actions button { padding: .3rem .6rem; font-size: .85rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .2rem; }
 .chip { min-width: 1.9rem; text-align: center; padding: .1rem .3rem; border-radius: 6px; background: #fff; border: 1px solid #b9b8b3; font-weight: 600; font-variant-numeric: tabular-nums; }
-.status { padding: .1rem .4rem; border-radius: 6px; font-size: .8rem; font-weight: 600; background: #e4e3df; }
-.status.bought { background: #cfe9d8; }
-.status.not_bought { background: #f3d3d0; }
+.status { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: #e4e3df; color: var(--ink); }
+.status.open { background: #f2c14e; color: #3d2b00; }
+.status.bought { background: #1b6b3a; color: #fff; }
+.status.not_bought { background: #b3261e; color: #fff; }
+.status.admin { background: #123a8f; color: #fff; }
+.status.buyer { background: #6a1b9a; color: #fff; }
+.status.cousin { background: #e4e3df; color: var(--ink); }
+.votes { font-weight: 700; color: #123a8f; }
 .share-list { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-bottom: .5rem; }
 label.inline { display: inline-block; margin-right: .75rem; }
 .chip.hit { background: var(--gold); border-color: var(--gold); }
 
 #pageVersion { font-size: 1rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
 #settingsTabs { margin-bottom: 0.75rem; }
+
+/* On the green front pages the grey small print was hard to read: use white, a little larger. */
+.front .small, .front #gateInfo, #gateForm h3 { color: #fff; font-size: 1rem; }
+#gateInfo { min-height: 1.5rem; font-weight: 600; }
+#gateForm h3 { color: var(--gold); }
+#gateForm .inline { color: #fff; }

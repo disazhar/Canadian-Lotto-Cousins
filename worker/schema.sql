@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS picks (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS votes (
+  pick_id INTEGER NOT NULL REFERENCES picks(id) ON DELETE CASCADE,
+  cousin_id INTEGER NOT NULL REFERENCES cousins(id) ON DELETE CASCADE,
+  PRIMARY KEY (pick_id, cousin_id)
+);
 CREATE UNIQUE INDEX IF NOT EXISTS picks_line ON picks (game, draw_date, numbers);
 CREATE INDEX IF NOT EXISTS picks_draw ON picks (game, draw_date);
 CREATE TABLE IF NOT EXISTS shares (

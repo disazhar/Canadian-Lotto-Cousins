@@ -32,8 +32,8 @@ const key = (n) => n.repeat(32).slice(0, 64);
 async function setup() {
   const env = { DB: d1(), TOKEN_SECRET: 'test-secret', ALLOWED_ORIGINS: 'https://example.test' };
   for (const [name, admin] of [['Amina', 1], ['Bilal', 0], ['Chen', 0]]) {
-    await env.DB.prepare('INSERT INTO cousins (name, salt, pw_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(name, 'ab'.repeat(16), await (await import('../worker/src/logic.js')).sha256Hex(key(name[0].toLowerCase() === 'a' ? 'a' : name[0].toLowerCase() === 'b' ? 'b' : 'c')), admin, NOW).run();
+    await env.DB.prepare('INSERT INTO cousins (name, salt, pw_hash, is_admin, is_buyer, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(name, 'ab'.repeat(16), await (await import('../worker/src/logic.js')).sha256Hex(key(name[0].toLowerCase() === 'a' ? 'a' : name[0].toLowerCase() === 'b' ? 'b' : 'c')), admin, admin, NOW).run();
   }
   return env;
 }
@@ -166,7 +166,7 @@ test('a cousin added without a password claims the name once; Lotto Max allows o
   assert.equal(second.status, 409);
 });
 
-test('the buyer, set by an admin, can mark Ontario 49 lines bought but not Lotto Max lines', async () => {
+test('only the buyer, set by an admin, can mark lines bought, in both games', async () => {
   const env = await setup();
   const amina = (await signIn(env, 'Amina', 'a')).token;
   const bilal = (await signIn(env, 'Bilal', 'b')).token;
@@ -178,7 +178,35 @@ test('the buyer, set by an admin, can mark Ontario 49 lines bought but not Lotto
   assert.equal((await call(env, 'GET', '/me', null, bilal)).data.buyer, true);
   assert.equal((await call(env, 'POST', `/picks/${id}/status`, { status: 'bought' }, bilal)).status, 200);
   const lm = await call(env, 'POST', '/picks', { game: 'lottomax', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6, 7] }, amina);
-  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, bilal)).status, 403);
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, chen)).status, 403);
+  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, bilal)).status, 200);
+  await call(env, 'POST', '/admin/cousins/buyer', { name: 'Amina', buyer: false }, amina);
+  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'open' }, amina)).status, 403);
+});
+
+test('suggesting a line someone else suggested adds a vote; one line choice per person', async () => {
+  const env = await setup();
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const line = { game: 'lottomax', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6, 7] };
+  const first = await call(env, 'POST', '/picks', line, bilal);
+  const again = await call(env, 'POST', '/picks', line, chen);
+  assert.equal(again.status, 200);
+  assert.equal(again.data.voted, true);
+  let board = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data;
+  assert.equal(board.picks.length, 1);
+  assert.deepEqual(board.picks[0].voters, ['Chen']);
+  assert.equal((await call(env, 'POST', `/picks/${first.data.id}/vote`, null, bilal)).status, 409);
+  const other = await call(env, 'POST', '/picks', { ...line, numbers: [8, 9, 10, 11, 12, 13, 14] }, amina);
+  assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [20, 21, 22, 23, 24, 25, 26] }, chen)).status, 409);
+  assert.equal((await call(env, 'POST', `/picks/${other.data.id}/vote`, null, chen)).status, 200);
+  board = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data;
+  assert.deepEqual(board.picks.map((p) => p.voters), [[], ['Chen']]);
+  assert.equal((await call(env, 'DELETE', `/picks/${other.data.id}/vote`, null, chen)).status, 200);
+  await call(env, 'PUT', `/picks/${first.data.id}`, { numbers: [1, 2, 3, 4, 5, 6, 8] }, bilal);
+  assert.deepEqual((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data.picks.map((p) => p.voters), [[], []]);
 });
 
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {
