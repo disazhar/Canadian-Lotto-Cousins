@@ -47,6 +47,7 @@
   <div id="settingsPage" class="front" hidden>
     <h1>Settings</h1>
     <p><button id="settingsBack" type="button">← All games</button></p>
+    <p class="small">To add cousins to the Picks board or reset their passwords: open a game, go to the Picks tab, sign in as admin, and open "Cousins (admin)".</p>
     <div class="panel">
       <h3>Admin keys</h3>
       <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
@@ -203,7 +204,8 @@
       <p id="boardIntro" class="small"></p>
       <div id="boardLogin" hidden>
         <label>Your name <select id="boardName"></select></label>
-        <label>Your password <input id="boardPassword" type="password" autocomplete="current-password"></label>
+        <label>Your password <input id="boardPassword" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <label class="inline"><input id="boardShow" type="checkbox"> Show what I type</label>
         <button id="boardSignIn" class="action" type="button">Sign in</button>
       </div>
       <div id="boardMain" hidden>
@@ -233,6 +235,21 @@
           <div id="boardDates" class="share-list"></div>
         </div>
         <div id="boardResult"></div>
+        <details id="boardAccount">
+          <summary>My password</summary>
+          <label>Current password <input id="accOld" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
+          <label>New password (8 or more characters) <input id="accNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
+          <button id="accSave" type="button">Change my password</button>
+        </details>
+        <details id="boardPeople" hidden>
+          <summary>Cousins (admin)</summary>
+          <div id="peopleList"></div>
+          <h3>Add a cousin</h3>
+          <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
+          <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+          <button id="peopleAdd" type="button">Add cousin</button>
+          <p class="small">Tell each cousin their first password yourself. They can change it under "My password".</p>
+        </details>
       </div>
       <p id="boardInfo" class="small" role="status"></p>
     </section>
