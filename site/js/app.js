@@ -16,6 +16,7 @@ import { setupExtras } from './extras.js';
 import { setupPeople } from './people.js';
 import { setupSettings } from './settings.js';
 import { createApi } from './picks-api.js';
+import { describePrize, prizeFor, totalPrizes } from './prizes.js';
 import { addOwnNumber, ownNumbers, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -188,6 +189,7 @@ function setupReplay(steps) {
       hand(step.line, step.draw.numbers, true),
       el('p', `Winning numbers (bonus ${step.draw.bonus})`),
       hand(step.draw.numbers, step.line, true),
+      el('p', `Would have won: ${wonText(step.line, step.draw)}`),
       el('p', `Matched ${step.matched.length} of ${PICK}. Average so far: ${(total / index).toFixed(2)} (chance is ${chanceHits().toFixed(2)}).`),
       el('p', `Winning combination #${fmt(rank(step.draw.numbers))}.`),
       el('p', `Weight went up: ${up || 'none'}. Went down: ${down || 'none'}.`, 'small'),
@@ -391,6 +393,17 @@ function extraPrizes(draw, line) {
   });
 }
 
+const wonText = (line, draw) => describePrize(prizeFor(game.id, line, draw.numbers, draw.bonus));
+
+function totalText(lines, draw) {
+  const t = totalPrizes(game.id, lines, draw);
+  const parts = [];
+  if (t.cash) parts.push(`${t.cash.toLocaleString('en-CA')} in set prizes`);
+  if (t.free) parts.push(`${t.free} Free Play`);
+  if (t.other) parts.push(`${t.other} prize(s) whose amount OLG sets each draw`);
+  return `If all ${t.lines} lines had been bought (${t.cost.toLocaleString('en-CA')}): ${parts.join(', ') || 'no prize'}. This only looks back; it does not mean any logic wins.`;
+}
+
 const validLine = (line) => line.length === PICK && new Set(line).size === PICK && line.every((n) => n >= 1 && n <= POOL);
 
 // Lines made before an older draw, from the 150 draws that preceded it. Kept because ranking takes a moment.
@@ -456,6 +469,7 @@ function setupCheck(draws) {
     $('checkOut').replaceChildren(
       el('h3', `Your line: ${matches(line, draw.numbers).length} of ${PICK}${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
       hand(line, draw.numbers, true),
+      el('p', `It would have won: ${wonText(line, draw)}`),
       ...extraPrizes(draw, line).map((text) => el('p', text)),
     );
   };
@@ -482,11 +496,12 @@ function renderCheck() {
 
   $('checkLines').replaceChildren(
     lineBox('Winning numbers', `Bonus ${draw.bonus}`, draw.numbers),
+    ...(then.length ? [el('p', totalText(then.map((l) => l.past.line), draw), 'small')] : []),
     ...then.map(({ name, past }) => {
       const count = matches(past.line, draw.numbers).length;
       const wins = extraPrizes(draw, past.line).filter((text) => text.includes(`all ${PICK} match`));
       const detail = past.detail ? `${past.detail}. ` : '';
-      return lineBox(name, `${detail}Matched ${count} of ${PICK}. ${wins.join(' ')}`, past.line, draw.numbers);
+      return lineBox(name, `${detail}Matched ${count} of ${PICK}. Would have won: ${wonText(past.line, draw)}. ${wins.join(' ')}`, past.line, draw.numbers);
     }),
     ...(then.length <= 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
   );

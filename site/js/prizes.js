@@ -50,3 +50,28 @@ export function prizeFor(gameId, line, numbers, bonus) {
 
 // Money known in advance (fixed prizes and Ontario 49's set jackpot); pool prizes and the Lotto Max jackpot are set by OLG each draw.
 export const cashOf = (prize) => prize.cash ?? 0;
+
+const dollars = (n) => `$${n.toLocaleString('en-CA')}`;
+
+// One short sentence for a prize, e.g. "3/6: $10" or "No prize".
+export function describePrize(prize) {
+  if (prize.kind === 'none') return 'No prize';
+  if (prize.cash) return `${prize.label}: ${dollars(prize.cash)}${prize.shared ? ' (shared with other winners)' : ''}`;
+  if (prize.kind === 'jackpot') return `${prize.label}: the main jackpot`;
+  if (prize.kind === 'pool') return `${prize.label}: ${prize.share}, the amount is set by OLG each draw`;
+  return `${prize.label}: ${prize.share}`;
+}
+
+// What a set of lines would have won on one draw. Pool prizes and the Lotto Max jackpot have no fixed amount, so they are counted, not added.
+export function totalPrizes(gameId, lines, draw) {
+  const price = tiersFor(gameId).price;
+  const total = { lines: lines.length, cost: lines.length * price, cash: 0, free: 0, other: 0 };
+  for (const line of lines) {
+    const prize = prizeFor(gameId, line, draw.numbers, draw.bonus);
+    if (prize.kind === 'none') continue;
+    if (prize.cash) total.cash += prize.cash;
+    else if (prize.kind === 'free') total.free += 1;
+    else total.other += 1;
+  }
+  return total;
+}

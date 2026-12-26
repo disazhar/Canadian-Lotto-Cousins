@@ -45,3 +45,13 @@ test('every category is listed once, highest first, and the extra draws pay only
   assert.equal(EXTRA_PRIZES.maxplus.cash, 100000);
   assert.throws(() => tiersFor('nope'), /Unknown game/);
 });
+
+import { describePrize, totalPrizes } from '../site/js/prizes.js';
+
+test('describing and totalling prizes on one draw', () => {
+  const draw = { numbers: [1, 2, 3, 4, 5, 6], bonus: 7 };
+  const lines = [[1, 2, 3, 10, 11, 12], [1, 2, 20, 21, 22, 23], [30, 31, 32, 33, 34, 35]];
+  assert.equal(describePrize(prizeFor('on49', lines[0], draw.numbers, draw.bonus)), '3/6: $10');
+  assert.equal(describePrize(prizeFor('on49', lines[2], draw.numbers, draw.bonus)), 'No prize');
+  assert.deepEqual(totalPrizes('on49', lines, draw), { lines: 3, cost: 3, cash: 10, free: 1, other: 0 });
+});
