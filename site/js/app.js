@@ -13,6 +13,7 @@ import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
+import { setupPeople } from './people.js';
 import { setupPasswords, setupSettings } from './settings.js';
 import { addOwnNumber, ownNumbers, savedToken } from './store.js';
 
@@ -741,6 +742,7 @@ async function reload() {
 const extrasPanel = setupExtras({ linesFor, reload });
 setupSettings();
 setupPasswords();
+setupPeople();
 startGate(openGame);
 startClock();
 setupPicks();

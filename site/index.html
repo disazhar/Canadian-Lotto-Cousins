@@ -47,7 +47,6 @@
   <div id="settingsPage" class="front" hidden>
     <h1>Settings</h1>
     <p><button id="settingsBack" type="button">← All games</button></p>
-    <p class="small">To add cousins to the Picks board or reset their passwords: open a game, go to the Picks tab, sign in as admin, and open "Cousins (admin)".</p>
     <div class="panel">
       <h3>Admin keys</h3>
       <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
@@ -69,6 +68,24 @@
         <button id="geminiSave" type="button">Save</button>
         <button id="geminiForget" type="button">Forget</button>
       </div>
+
+      <h3>Picks board cousins</h3>
+      <p class="small">Add the cousins who use the Picks tab, reset a forgotten password, or remove someone. Sign in here with your picks admin name and password (different from the lock passwords below).</p>
+      <div id="peopleLogin" hidden>
+        <label>Your name <select id="peopleSelect"></select></label>
+        <label>Your picks password <input id="peopleLoginPass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
+        <label class="inline"><input id="peopleReveal" type="checkbox"> Show what I type</label>
+        <button id="peopleSignIn" class="action" type="button">Sign in</button>
+      </div>
+      <div id="peopleMain" hidden>
+        <div id="peopleList"></div>
+        <h4>Add a cousin</h4>
+        <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
+        <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+        <button id="peopleAdd" type="button">Add cousin</button>
+        <p class="small">Tell each cousin their first password yourself. They can change it in the Picks tab under "My password".</p>
+      </div>
+      <p id="peopleInfo" class="small" role="status"></p>
 
       <h3>Passwords</h3>
       <p>Current cousins password: <code id="cousinsValue"></code> <button id="cousinsShow" type="button">Show</button></p>
@@ -240,15 +257,6 @@
           <label>Current password <input id="accOld" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
           <label>New password (8 or more characters) <input id="accNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
           <button id="accSave" type="button">Change my password</button>
-        </details>
-        <details id="boardPeople" hidden>
-          <summary>Cousins (admin)</summary>
-          <div id="peopleList"></div>
-          <h3>Add a cousin</h3>
-          <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
-          <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
-          <button id="peopleAdd" type="button">Add cousin</button>
-          <p class="small">Tell each cousin their first password yourself. They can change it under "My password".</p>
         </details>
       </div>
       <p id="boardInfo" class="small" role="status"></p>

@@ -284,49 +284,8 @@ async function newSecret(password) {
   return { salt, key: await hashPassword(password, salt) };
 }
 
-async function renderPeople(me) {
-  $('boardPeople').hidden = !me.admin;
-  if (!me.admin) return;
-  const { cousins } = await api.names();
-  const list = $('peopleList');
-  list.replaceChildren(
-    ...cousins.map((c) => {
-      const row = node('p', undefined, 'pick-actions');
-      row.append(node('strong', c.name), ' ');
-      const reset = node('button', 'Reset password');
-      reset.type = 'button';
-      reset.onclick = async () => {
-        const password = prompt(`New password for ${c.name} (${MIN_PASSWORD} or more characters):`);
-        if (password === null) return;
-        if (password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
-        await act(async () => api.resetCousin(me.token, { name: c.name, ...(await newSecret(password)) }), `${c.name}'s password was reset.`);
-      };
-      row.append(reset);
-      if (c.name.toLowerCase() !== me.name.toLowerCase()) {
-        const remove = node('button', 'Remove');
-        remove.type = 'button';
-        remove.onclick = () => confirm(`Remove ${c.name} and all their picks?`) && act(() => api.removeCousin(me.token, c.name), `${c.name} was removed.`).then(() => renderPeople(me));
-        row.append(' ', remove);
-      }
-      return row;
-    }),
-  );
-}
-
 export function setupPicks() {
   $('boardShow').onchange = () => ($('boardPassword').type = $('boardShow').checked ? 'text' : 'password');
-  $('peopleAdd').onclick = async () => {
-    const me = savedPicksLogin();
-    const name = $('peopleName').value.trim();
-    const password = $('peoplePass').value;
-    if (!name) return say('Type the cousin\u2019s name.');
-    if (password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
-    const worked = await act(async () => api.addCousin(me.token, { name, ...(await newSecret(password)) }), `${name} was added.`);
-    if (worked) {
-      $('peopleName').value = $('peoplePass').value = '';
-      renderPeople(me);
-    }
-  };
   $('accSave').onclick = async () => {
     const me = savedPicksLogin();
     const oldPassword = $('accOld').value;
@@ -361,7 +320,6 @@ export async function openPicks() {
   $('boardWho').textContent = me.name + (me.admin ? ' (admin)' : '');
   say('');
   await load();
-  renderPeople(me).catch((error) => say(error.message));
   clearInterval(timer);
   timer = setInterval(() => {
     if ($('board').hidden || !savedPicksLogin()) return clearInterval(timer);
