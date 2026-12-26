@@ -398,10 +398,10 @@ const wonText = (line, draw) => describePrize(prizeFor(game.id, line, draw.numbe
 function totalText(lines, draw) {
   const t = totalPrizes(game.id, lines, draw);
   const parts = [];
-  if (t.cash) parts.push(`${t.cash.toLocaleString('en-CA')} in set prizes`);
+  if (t.cash) parts.push(`$${t.cash.toLocaleString('en-CA')} in set prizes`);
   if (t.free) parts.push(`${t.free} Free Play`);
   if (t.other) parts.push(`${t.other} prize(s) whose amount OLG sets each draw`);
-  return `If all ${t.lines} lines had been bought (${t.cost.toLocaleString('en-CA')}): ${parts.join(', ') || 'no prize'}. This only looks back; it does not mean any logic wins.`;
+  return `If all ${t.lines} lines had been bought ($${t.cost.toLocaleString('en-CA')}): ${parts.join(', ') || 'no prize'}. This only looks back; it does not mean any logic wins.`;
 }
 
 const validLine = (line) => line.length === PICK && new Set(line).size === PICK && line.every((n) => n >= 1 && n <= POOL);
