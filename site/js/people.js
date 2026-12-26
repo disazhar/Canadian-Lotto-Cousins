@@ -93,7 +93,8 @@ async function signIn() {
   if (!option || !password) return say('Choose your name and type your picks password.');
   say('Signing in\u2026');
   try {
-    const { token, name, admin: isAdmin } = await api.login(option.value, await hashPassword(password, option.dataset.salt));
+    const { token, name, admin: isAdmin, mustChange } = await api.login(option.value, await hashPassword(password, option.dataset.salt));
+    if (mustChange) return say('This is your first password. Sign in once in the Picks tab to choose your own, then come back here.');
     if (!isAdmin) return say('That name is not an admin.');
     $('peopleLoginPass').value = '';
     savePicksLogin({ token, name, admin: isAdmin });
@@ -105,6 +106,12 @@ async function signIn() {
 }
 
 export function setupPeople() {
+  for (const button of document.querySelectorAll('#settingsTabs [data-spane]')) {
+    button.onclick = () => {
+      for (const other of document.querySelectorAll('#settingsTabs [data-spane]')) other.setAttribute('aria-selected', String(other === button));
+      for (const pane of document.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== button.dataset.spane;
+    };
+  }
   $('pageVersion').textContent = `Page version: ${new URL(import.meta.url).searchParams.get('v') ?? 'local'}`;
   $('peopleLoginPass').oninput = () => ($('peopleCount').textContent = `${$('peopleLoginPass').value.length} characters typed`);
   $('openSettings').addEventListener('click', () => document.body.dataset.role === 'admin' && show());

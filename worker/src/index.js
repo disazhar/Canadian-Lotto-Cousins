@@ -75,18 +75,18 @@ async function login(env, request, now) {
   }
   await run(env.DB, 'UPDATE cousins SET fails = 0, locked_until = 0 WHERE id = ?', row.id);
   const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
-  return { token, name: row.name, admin: Boolean(row.is_admin) };
+  return { token, name: row.name, admin: Boolean(row.is_admin), mustChange: Boolean(row.must_change) };
 }
 
-async function saveCousin(env, data, now, { create }) {
+async function saveCousin(env, data, now, { create, own = false }) {
   const name = cleanName(data.name);
   const salt = needHex(data.salt, 32, 'The salt');
   const hash = await sha256Hex(needHex(data.key, 32, 'The password'));
   if (create) {
     if (await one(env.DB, 'SELECT id FROM cousins WHERE name = ?', name)) refuse(409, `${name} already exists.`);
-    await run(env.DB, 'INSERT INTO cousins (name, salt, pw_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)', name, salt, hash, data.admin ? 1 : 0, now);
+    await run(env.DB, 'INSERT INTO cousins (name, salt, pw_hash, is_admin, must_change, created_at) VALUES (?, ?, ?, ?, 1, ?)', name, salt, hash, data.admin ? 1 : 0, now);
   } else {
-    const done = await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, fails = 0, locked_until = 0 WHERE name = ?', salt, hash, name);
+    const done = await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, fails = 0, locked_until = 0, must_change = ? WHERE name = ?', salt, hash, own ? 0 : 1, name);
     if (!done.meta.changes) refuse(404, `${name} was not found.`);
   }
   return { ok: true };
@@ -233,7 +233,7 @@ async function route(request, env, now) {
     const data = await body(request);
     const row = await one(env.DB, 'SELECT pw_hash FROM cousins WHERE id = ?', me.id);
     if (!sameText(await sha256Hex(needHex(data.oldKey, 32, 'The current password')), row.pw_hash)) refuse(403, 'The current password is not right.');
-    return saveCousin(env, { name: me.name, salt: data.salt, key: data.key }, now, { create: false });
+    return saveCousin(env, { name: me.name, salt: data.salt, key: data.key }, now, { create: false, own: true });
   }
   if (method === 'POST' && path === '/admin/cousins') {
     needAdmin(me);

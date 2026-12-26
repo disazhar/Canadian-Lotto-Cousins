@@ -126,7 +126,12 @@ test('admin adds, resets and removes cousins; anyone changes their own password'
   assert.equal((await call(env, 'POST', '/admin/cousins', add, bilal)).status, 403);
   assert.equal((await call(env, 'POST', '/admin/cousins', add, amina)).status, 200);
   assert.equal((await call(env, 'POST', '/admin/cousins', add, amina)).status, 409);
-  assert.ok((await signIn(env, 'Dana', 'd')).token);
+  const first = await signIn(env, 'Dana', 'd');
+  assert.equal(first.mustChange, true);
+  assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('d'), salt: 'ab'.repeat(16), key: key('9') }, first.token)).status, 200);
+  assert.equal((await signIn(env, 'Dana', '9')).mustChange, false);
+  await call(env, 'POST', '/admin/cousins/reset', { ...add, key: key('d') }, amina);
+  assert.equal((await signIn(env, 'Dana', 'd')).mustChange, true);
   assert.equal((await call(env, 'POST', '/admin/cousins/reset', { ...add, key: key('e') }, amina)).status, 200);
   assert.equal((await call(env, 'POST', '/login', { name: 'Dana', key: key('d') })).status, 401);
   assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('1'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 403);

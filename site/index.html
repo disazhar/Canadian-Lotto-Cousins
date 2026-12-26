@@ -46,9 +46,15 @@
 
   <div id="settingsPage" class="front" hidden>
     <h1>Settings</h1>
-    <p id="pageVersion" class="small"></p>
+    <p id="pageVersion"></p>
     <p><button id="settingsBack" type="button">← All games</button></p>
+    <nav id="settingsTabs" class="tabs" aria-label="Settings sections">
+      <button type="button" data-spane="keys" aria-selected="true">Keys</button>
+      <button type="button" data-spane="cousins" aria-selected="false">Cousins</button>
+      <button type="button" data-spane="passwords" aria-selected="false">Passwords</button>
+    </nav>
     <div class="panel">
+      <div data-pane="keys">
       <h3>Admin keys</h3>
       <p class="small">Signing in with the admin password puts both keys here automatically, and Lock takes them away again. They stay only in this browser.</p>
       <div class="key">
@@ -70,6 +76,8 @@
         <button id="geminiForget" type="button">Forget</button>
       </div>
 
+      </div>
+      <div data-pane="cousins" hidden>
       <h3>Picks board cousins</h3>
       <p class="small">Add the cousins who use the Picks tab, reset a forgotten password, or remove someone. Sign in here with your picks admin name and password (different from the lock passwords below).</p>
       <div id="peopleLogin" hidden>
@@ -85,10 +93,12 @@
         <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
         <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
         <button id="peopleAdd" type="button">Add cousin</button>
-        <p class="small">Tell each cousin their first password yourself. They can change it in the Picks tab under "My password".</p>
+        <p class="small">Tell each cousin their first password yourself. The first time they sign in on the Picks tab, the app asks them to choose their own password.</p>
       </div>
       <p id="peopleInfo" class="small" role="status"></p>
 
+      </div>
+      <div data-pane="passwords" hidden>
       <h3>Passwords</h3>
       <p>Current cousins password: <code id="cousinsValue"></code> <button id="cousinsShow" type="button">Show</button></p>
       <p id="cousinsInfo" class="small" role="status"></p>
@@ -99,6 +109,7 @@
       <label class="inline"><input id="pwReveal" type="checkbox"> Show what I type</label>
       <button id="pwSave" class="action" type="button">Change passwords</button>
       <p id="pwInfo" class="small" role="status"></p>
+      </div>
     </div>
   </div>
 
@@ -227,6 +238,14 @@
         <label class="inline"><input id="boardShow" type="checkbox"> Show what I type</label>
         <p id="boardCount" class="small" aria-live="polite"></p>
         <button id="boardSignIn" class="action" type="button">Sign in</button>
+      </div>
+      <div id="boardFirst" hidden>
+        <h3>Choose your own password</h3>
+        <p class="small">The admin gave you a first password. Pick one only you know (8 or more characters). You will use it from now on.</p>
+        <label>New password <input id="firstNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
+        <label>Type it again <input id="firstAgain" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
+        <label class="inline"><input id="firstShow" type="checkbox"> Show what I type</label>
+        <button id="firstSave" class="action" type="button">Save my password</button>
       </div>
       <div id="boardMain" hidden>
         <p>Signed in as <strong id="boardWho"></strong> <button id="boardSignOut" type="button">Sign out</button></p>

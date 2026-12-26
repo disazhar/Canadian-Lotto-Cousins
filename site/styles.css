@@ -123,3 +123,6 @@ body[data-role="friend"] .admin-only { display: none; }
 .share-list { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-bottom: .5rem; }
 label.inline { display: inline-block; margin-right: .75rem; }
 .chip.hit { background: var(--gold); border-color: var(--gold); }
+
+#pageVersion { font-size: 1rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
+#settingsTabs { margin-bottom: 0.75rem; }
