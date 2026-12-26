@@ -46,6 +46,7 @@
 
   <div id="settingsPage" class="front" hidden>
     <h1>Settings</h1>
+    <p id="pageVersion" class="small"></p>
     <p><button id="settingsBack" type="button">← All games</button></p>
     <div class="panel">
       <h3>Admin keys</h3>
@@ -75,6 +76,7 @@
         <label>Your name <select id="peopleSelect"></select></label>
         <label>Your picks password <input id="peopleLoginPass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
         <label class="inline"><input id="peopleReveal" type="checkbox"> Show what I type</label>
+        <p id="peopleCount" class="small" aria-live="polite"></p>
         <button id="peopleSignIn" class="action" type="button">Sign in</button>
       </div>
       <div id="peopleMain" hidden>
@@ -223,6 +225,7 @@
         <label>Your name <select id="boardName"></select></label>
         <label>Your password <input id="boardPassword" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label class="inline"><input id="boardShow" type="checkbox"> Show what I type</label>
+        <p id="boardCount" class="small" aria-live="polite"></p>
         <button id="boardSignIn" class="action" type="button">Sign in</button>
       </div>
       <div id="boardMain" hidden>

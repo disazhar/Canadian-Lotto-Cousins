@@ -65,6 +65,7 @@ async function signIn() {
     const key = await hashPassword(password, option.dataset.salt);
     const { token, name, admin } = await api.login(option.value, key);
     $('boardPassword').value = '';
+    $('boardCount').textContent = '';
     savePicksLogin({ token, name, admin });
     say('');
     await openPicks();
@@ -285,6 +286,7 @@ async function newSecret(password) {
 }
 
 export function setupPicks() {
+  $('boardPassword').oninput = () => ($('boardCount').textContent = `${$('boardPassword').value.length} characters typed`);
   $('boardShow').onchange = () => ($('boardPassword').type = $('boardShow').checked ? 'text' : 'password');
   $('accSave').onclick = async () => {
     const me = savedPicksLogin();

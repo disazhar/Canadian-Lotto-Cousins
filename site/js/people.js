@@ -105,6 +105,8 @@ async function signIn() {
 }
 
 export function setupPeople() {
+  $('pageVersion').textContent = `Page version: ${new URL(import.meta.url).searchParams.get('v') ?? 'local'}`;
+  $('peopleLoginPass').oninput = () => ($('peopleCount').textContent = `${$('peopleLoginPass').value.length} characters typed`);
   $('openSettings').addEventListener('click', () => document.body.dataset.role === 'admin' && show());
   $('peopleSignIn').onclick = signIn;
   $('peopleLoginPass').onkeydown = (event) => event.key === 'Enter' && signIn();
