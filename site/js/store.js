@@ -42,6 +42,30 @@ export function clearOwnNumbers() {
   }
 }
 
+// The cousin signed in to the picks board, for this tab only.
+const PICKS_KEY = 'luckyCousins.picksLogin';
+export function savedPicksLogin() {
+  try {
+    return JSON.parse(sessionStorage.getItem(PICKS_KEY));
+  } catch {
+    return null;
+  }
+}
+export function savePicksLogin(login) {
+  try {
+    sessionStorage.setItem(PICKS_KEY, JSON.stringify(login));
+  } catch {
+    // the board will just ask again
+  }
+}
+export function forgetPicksLogin() {
+  try {
+    sessionStorage.removeItem(PICKS_KEY);
+  } catch {
+    // nothing to forget
+  }
+}
+
 const COUSINS_KEY = 'luckyCousins.cousinsPassword';
 export const savedCousinsPassword = () => stored((s) => s.getItem(COUSINS_KEY));
 export const saveCousinsPassword = (value) => stored((s) => s.setItem(COUSINS_KEY, value));

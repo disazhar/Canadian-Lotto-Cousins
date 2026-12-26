@@ -1,5 +1,5 @@
 // Creates the first admin for the picks service: node worker/bootstrap.mjs
-// Reads PICKS_ADMIN_NAME, PICKS_ADMIN_PASSWORD (14+ characters), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from .env.
+// Reads PICKS_ADMIN_NAME, PICKS_ADMIN_PASSWORD (8+ characters), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from .env.
 import { randomBytes, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { hashPassword } from '../site/js/access.js';
@@ -26,7 +26,7 @@ async function main() {
   const env = { ...parseEnv(await readFile(new URL('../.env', import.meta.url), 'utf8')), ...process.env };
   const name = (env.PICKS_ADMIN_NAME ?? '').trim();
   const password = env.PICKS_ADMIN_PASSWORD ?? '';
-  if (name.length < 2 || password.length < 14) throw new Error('Put PICKS_ADMIN_NAME and a PICKS_ADMIN_PASSWORD of 14+ characters in .env first.');
+  if (name.length < 2 || password.length < 8) throw new Error('Put PICKS_ADMIN_NAME and a PICKS_ADMIN_PASSWORD of 8+ characters in .env first.');
   const databases = await cloudflare(env, '/d1/database?name=' + DATABASE);
   const id = databases.find((d) => d.name === DATABASE)?.uuid;
   if (!id) throw new Error(`The ${DATABASE} database was not found.`);

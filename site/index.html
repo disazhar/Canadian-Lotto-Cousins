@@ -99,6 +99,7 @@
     <button data-tab="replay">Replay</button>
     <button data-tab="patterns">Patterns</button>
     <button data-tab="check">Check</button>
+    <button data-tab="board" id="boardTab">Picks</button>
     <button data-tab="score">Scoreboard</button>
     <button data-tab="about">About</button>
   </nav>
@@ -195,6 +196,29 @@
       <div id="checkLine" class="num-boxes"></div>
       <button id="runCheck" class="action">Check my line</button>
       <div id="checkOut" aria-live="polite"></div>
+    </section>
+
+    <section id="board" hidden>
+      <h2>Picks</h2>
+      <p id="boardIntro" class="small"></p>
+      <div id="boardLogin" hidden>
+        <label>Your name <select id="boardName"></select></label>
+        <label>Your password <input id="boardPassword" type="password" autocomplete="current-password"></label>
+        <button id="boardSignIn" class="action" type="button">Sign in</button>
+      </div>
+      <div id="boardMain" hidden>
+        <p>Signed in as <strong id="boardWho"></strong> <button id="boardSignOut" type="button">Sign out</button></p>
+        <h3 id="boardTitle"></h3>
+        <p id="boardCutoff" class="small"></p>
+        <div class="scroll"><table id="boardTable"></table></div>
+        <div id="boardForm">
+          <h3 id="boardFormTitle">Add my pick</h3>
+          <div id="boardBoxes" class="num-boxes"></div>
+          <button id="boardSave" class="action" type="button">Save pick</button>
+          <button id="boardCancel" type="button" hidden>Cancel</button>
+        </div>
+      </div>
+      <p id="boardInfo" class="small" role="status"></p>
     </section>
 
     <section id="score" hidden>

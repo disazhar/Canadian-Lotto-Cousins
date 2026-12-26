@@ -6,6 +6,8 @@ import { SHAPES, isTypical, lineKeys, measure, randomLine } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
+import { createBoxes } from './numberboxes.js';
+import { openPicks, resetPicks, setupPicks } from './picks.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
@@ -407,39 +409,9 @@ function linesBefore(date) {
   return earlier.get(date);
 }
 
-// One small box per number: two digits at most, and nothing above the highest number in the game.
-const boxes = () => [...$('checkLine').querySelectorAll('input')];
-const ownLine = () => boxes().map((b) => b.value).filter(Boolean).map(Number);
-function buildBoxes() {
-  const make = (index) => {
-    const box = document.createElement('input');
-    box.type = 'text';
-    box.inputMode = 'numeric';
-    box.maxLength = 2;
-    box.autocomplete = 'off';
-    box.className = 'num-box';
-    box.setAttribute('aria-label', `Number ${index + 1}`);
-    box.oninput = () => {
-      let digits = box.value.replace(/\D/g, '').slice(0, 2);
-      if (Number(digits) > POOL) digits = digits.slice(0, 1);
-      box.value = digits;
-      const last = index === PICK - 1;
-      // Two digits, or one that cannot start a bigger number, moves on.
-      if (digits && !last && (digits.length === 2 || Number(digits) * 10 > POOL)) boxes()[index + 1].focus();
-    };
-    box.onkeydown = (event) => {
-      if (event.key === 'Backspace' && !box.value && index) boxes()[index - 1].focus();
-    };
-    box.onpaste = (event) => {
-      const numbers = (event.clipboardData.getData('text').match(/\d+/g) ?? []).slice(0, PICK - index);
-      if (numbers.length < 2) return;
-      event.preventDefault();
-      numbers.forEach((n, i) => (boxes()[index + i].value = Number(n) <= POOL ? String(Number(n)) : ''));
-    };
-    return box;
-  };
-  $('checkLine').replaceChildren(...Array.from({ length: PICK }, (_, i) => make(i)));
-}
+let checkBoxes = null;
+const ownLine = () => checkBoxes?.line() ?? [];
+const buildBoxes = () => (checkBoxes = createBoxes($('checkLine'), PICK, POOL));
 
 function setupCheck(draws) {
   if (!draws.length) return;
@@ -708,6 +680,7 @@ $('tabs').addEventListener('click', (event) => {
   for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== tab;
   $('tooltip').hidden = true;
   if (tab === 'check' || tab === 'about') openCheck();
+  if (tab === 'board') openPicks();
 });
 
 function describeGame() {
@@ -720,6 +693,8 @@ function describeGame() {
   $('since').textContent = `Draw data from ${longDate(game.start)}.`;
   $('sourceLink').href = `https://lotteryexplorer.com/en/${game.id === 'on49' ? 'ontario49' : 'lottomax'}/winning-numbers/`;
   $('extras').hidden = !game.extras;
+  $('boardTab').hidden = game.id !== 'on49';
+  resetPicks();
 }
 
 // Every line that existed before a draw, for checking a screenshot against it.
@@ -768,4 +743,5 @@ setupSettings();
 setupPasswords();
 startGate(openGame);
 startClock();
+setupPicks();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

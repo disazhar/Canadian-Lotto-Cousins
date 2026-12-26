@@ -1,0 +1,28 @@
+// Talks to the picks service. No DOM code.
+export const PICKS_URL = 'https://lucky-cousins-picks.remedyhomoeopathy-clinic.workers.dev';
+
+export function createApi(base = PICKS_URL, fetchImpl = (...args) => fetch(...args)) {
+  async function call(method, path, { token, body } = {}) {
+    let response;
+    try {
+      response = await fetchImpl(base + path, {
+        method,
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw Object.assign(new Error('Could not reach the picks service. Check your connection.'), { status: 0 });
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error ?? `The picks service returned ${response.status}.`), { status: response.status, by: data.by });
+    return data;
+  }
+  return {
+    names: () => call('GET', '/names'),
+    login: (name, key) => call('POST', '/login', { body: { name, key } }),
+    board: (token, game, date) => call('GET', `/board?game=${encodeURIComponent(game)}&date=${encodeURIComponent(date)}`, { token }),
+    add: (token, body) => call('POST', '/picks', { token, body }),
+    edit: (token, id, numbers) => call('PUT', `/picks/${id}`, { token, body: { numbers } }),
+    remove: (token, id) => call('DELETE', `/picks/${id}`, { token }),
+  };
+}
