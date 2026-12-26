@@ -25,3 +25,15 @@ test('turns service refusals and network failures into readable errors', async (
   const odd = createApi('https://svc.test', async () => new Response('not json', { status: 502 }));
   await assert.rejects(odd.names(), /returned 502/);
 });
+
+test('finalizing a line and setting shares send the right requests', async () => {
+  const seen = [];
+  const api = createApi('https://svc.test', async (url, options) => (seen.push([url, options]), new Response('{}')));
+  await api.setStatus('tok', 7, 'bought');
+  await api.setShares('tok', '2026-12-29', ['Amina']);
+  await api.setShares('tok', '2026-12-29', null);
+  assert.equal(seen[0][0], 'https://svc.test/picks/7/status');
+  assert.deepEqual(JSON.parse(seen[0][1].body), { status: 'bought' });
+  assert.deepEqual(JSON.parse(seen[1][1].body), { date: '2026-12-29', names: ['Amina'] });
+  assert.equal(JSON.parse(seen[2][1].body).names, null);
+});

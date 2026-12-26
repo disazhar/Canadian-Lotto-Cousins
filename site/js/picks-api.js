@@ -24,5 +24,7 @@ export function createApi(base = PICKS_URL, fetchImpl = (...args) => fetch(...ar
     add: (token, body) => call('POST', '/picks', { token, body }),
     edit: (token, id, numbers) => call('PUT', `/picks/${id}`, { token, body: { numbers } }),
     remove: (token, id) => call('DELETE', `/picks/${id}`, { token }),
+    setStatus: (token, id, status) => call('POST', `/picks/${id}/status`, { token, body: { status } }),
+    setShares: (token, date, names) => call('POST', '/shares', { token, body: { date, names } }),
   };
 }

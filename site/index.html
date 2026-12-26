@@ -210,10 +210,21 @@
         <p>Signed in as <strong id="boardWho"></strong> <button id="boardSignOut" type="button">Sign out</button></p>
         <h3 id="boardTitle"></h3>
         <p id="boardCutoff" class="small"></p>
-        <div class="scroll"><table id="boardTable"></table></div>
+        <div id="boardList"></div>
+        <p id="boardLottoNote" class="small" hidden>Lotto Max is played together. The group line is set by the admin; anyone can suggest extra lines. The admin marks which lines were actually bought. Editing a line puts it back to Open.</p>
+        <div id="boardShares" hidden>
+          <h3>Who shares the winnings</h3>
+          <p id="boardSharesText" class="small"></p>
+          <div id="boardSharesEdit" hidden>
+            <div id="boardSharesList" class="share-list"></div>
+            <button id="boardSharesSave" type="button">Save shares</button>
+            <button id="boardSharesAll" type="button">Everyone shares</button>
+          </div>
+        </div>
         <div id="boardForm">
           <h3 id="boardFormTitle">Add my pick</h3>
           <div id="boardBoxes" class="num-boxes"></div>
+          <label id="boardGroupLabel" class="inline" hidden><input id="boardGroup" type="checkbox"> This is the group line</label>
           <button id="boardSave" class="action" type="button">Save pick</button>
           <button id="boardCancel" type="button" hidden>Cancel</button>
         </div>

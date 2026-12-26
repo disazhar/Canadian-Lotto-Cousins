@@ -693,7 +693,6 @@ function describeGame() {
   $('since').textContent = `Draw data from ${longDate(game.start)}.`;
   $('sourceLink').href = `https://lotteryexplorer.com/en/${game.id === 'on49' ? 'ontario49' : 'lottomax'}/winning-numbers/`;
   $('extras').hidden = !game.extras;
-  $('boardTab').hidden = game.id !== 'on49';
   resetPicks();
 }
 
