@@ -122,3 +122,4 @@ body[data-role="friend"] .admin-only { display: none; }
 .status.not_bought { background: #f3d3d0; }
 .share-list { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-bottom: .5rem; }
 label.inline { display: inline-block; margin-right: .75rem; }
+.chip.hit { background: var(--gold); border-color: var(--gold); }

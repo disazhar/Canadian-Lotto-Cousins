@@ -7,7 +7,7 @@ import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
 import { createBoxes } from './numberboxes.js';
-import { openPicks, resetPicks, setupPicks } from './picks.js';
+import { openPicks, resetPicks, setPicksDraws, setupPicks } from './picks.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
@@ -594,6 +594,7 @@ function openCheck() {
 
 function render(draws) {
   current = draws;
+  setPicksDraws(draws);
   recent = draws.slice(-WINDOW);
   comparison = null;
   checkDrawn = false;

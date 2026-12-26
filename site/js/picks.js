@@ -4,6 +4,7 @@ import { nextDraw } from './engine.js';
 import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
+import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,11 +27,14 @@ const say = (text) => ($('boardInfo').textContent = text);
 const when = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'long', day: 'numeric' });
 const dayText = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
-function chips(numbers) {
+function chips(numbers, hits = []) {
   const row = node('span', undefined, 'chips');
-  row.append(...numbers.map((n) => node('span', String(n), 'chip')));
+  row.append(...numbers.map((n) => node('span', String(n), `chip${hits.includes(n) ? ' hit' : ''}`)));
   return row;
 }
+
+let draws = [];
+export const setPicksDraws = (list) => (draws = list);
 
 function showLogin(message = '') {
   $('boardMain').hidden = true;
@@ -160,6 +164,76 @@ function draw(view, me) {
   $('boardList').replaceChildren(...rows);
   $('boardLottoNote').hidden = !lotto;
   drawShares(view, me);
+  drawDates(me);
+}
+
+const prizeText = (prize) => {
+  if (prize.kind === 'none') return 'No prize';
+  if (prize.kind === 'free') return `${prize.label}: ${prize.share ?? 'Free Play'}`;
+  if (prize.kind === 'pool') return `${prize.label}: ${prize.share}, amount set by OLG`;
+  if (prize.kind === 'jackpot') return `${prize.label}: jackpot${prize.cash ? ` ${money(prize.cash)}` : ''}, shared with any other winners`;
+  return `${prize.label}: ${money(prize.cash)}${prize.shared ? ' (shared with any other winners)' : ''}`;
+};
+
+async function showResult(me, day) {
+  const box = $('boardResult');
+  box.replaceChildren(node('p', 'Working\u2026', 'small'));
+  try {
+    const draw = draws.find((d) => d.date === day);
+    const view = await api.board(me.token, game.id, day);
+    if (!draw) return box.replaceChildren(node('h3', dayText.format(new Date(`${day}T12:00:00Z`))), node('p', 'The result for this draw is not in yet.', 'small'));
+    const score = scoreBoard(game.id, view, draw);
+    const win = node('p');
+    win.append(node('strong', 'Winning numbers '), chips(draw.numbers), ` Bonus ${draw.bonus}`);
+    const cards = score.entries.map((e) => {
+      const card = node('div', undefined, `pick-card${e.prize.kind !== 'none' && e.counted ? ' mine' : ''}`);
+      const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : `Suggested by ${e.name}`) : e.name;
+      const line = node('p', undefined, 'pick-head');
+      line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
+      const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ${prizeText(e.prize)}` : 'Not on the ticket: it was not marked bought, so it does not count.', 'small');
+      card.append(line, result);
+      return card;
+    });
+    const summary = node('div', undefined, 'pick-card');
+    if (score.people) {
+      summary.append(node('h4', 'Each cousin'));
+      for (const p of score.people) {
+        summary.append(node('p', `${p.name}: ${p.lines} line${p.lines === 1 ? '' : 's'}, ${p.wins.length ? `${money(p.cash)} in prizes${p.free ? `, ${p.free} Free Play${p.free === 1 ? '' : 's'}` : ''}` : 'no prize'}.`));
+      }
+    } else {
+      const g = score.group;
+      summary.append(
+        node('h4', 'The group'),
+        node('p', `${g.bought} bought line${g.bought === 1 ? '' : 's'}. Known cash prizes: ${money(g.cash)}, split between ${g.sharers.join(', ') || 'nobody'}: ${money(g.perPerson)} each.`),
+        ...(g.free ? [node('p', `${g.free} Free Play ticket${g.free === 1 ? '' : 's'} to share.`)] : []),
+        ...g.pool.map((text) => node('p', `Pool prize: ${text}. OLG sets the amount; split it the same way.`)),
+        ...(g.jackpot ? [node('p', 'JACKPOT! Confirm with OLG, then split it the same way.', 'warning')] : []),
+      );
+    }
+    box.replaceChildren(node('h3', dayText.format(new Date(`${day}T12:00:00Z`))), win, summary, ...cards);
+    box.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    box.replaceChildren(node('p', error.message, 'warning'));
+  }
+}
+
+// Earlier draws that had picks; pressing one shows how everybody did.
+async function drawDates(me) {
+  try {
+    const { dates } = await api.dates(me.token, game.id);
+    const past = dates.filter((d) => d !== date);
+    $('boardPast').hidden = !past.length;
+    $('boardDates').replaceChildren(
+      ...past.map((d) => {
+        const button = node('button', d);
+        button.type = 'button';
+        button.onclick = () => showResult(me, d);
+        return button;
+      }),
+    );
+  } catch {
+    $('boardPast').hidden = true;
+  }
 }
 
 async function load() {
@@ -237,4 +311,5 @@ export async function openPicks() {
 export function resetPicks() {
   clearInterval(timer);
   editing = null;
+  $('boardResult')?.replaceChildren();
 }
