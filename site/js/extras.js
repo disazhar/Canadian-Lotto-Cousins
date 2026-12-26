@@ -3,7 +3,8 @@ import { readLines } from './gemini.js';
 import { runWorkflow } from './github.js';
 import { matches } from './engine.js';
 import { game } from './game.js';
-import { savedGeminiKey, savedToken } from './store.js';
+import { createApi } from './picks-api.js';
+import { savedGeminiKey, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => ($('extraInfo').textContent = text);
@@ -109,20 +110,36 @@ export function setupExtras({ linesFor, reload }) {
     };
   }
 
-  $('checkExtra').onclick = () => {
+  const item = (text) => Object.assign(document.createElement('li'), { textContent: text });
+  const verdict = (line, entered) => {
+    const wins = entered.filter(({ lines }) => lines.some((l) => matches(line, l).length === game.pick));
+    const best = Math.max(0, ...entered.flatMap(({ lines }) => lines.map((l) => matches(line, l).length)));
+    return wins.length
+      ? `WINNING LINE in ${wins.map((w) => w.kind.name).join(' and ')}, all ${game.pick} match. Confirm with your lottery operator.`
+      : `no win, best ${best} of ${game.pick}.`;
+  };
+
+  // The lines the logics made, and every cousin's pick saved on the Picks board for that draw.
+  const showCheck = async (entered, date) => {
+    const rows = linesFor(date).map(({ name, line }) => item(`${name}: ${verdict(line, entered)}`));
+    const me = savedPicksLogin();
+    if (me) {
+      try {
+        const { picks } = await createApi().board(me.token, game.id, date);
+        rows.push(item(picks.length ? `Picks on the board for this draw (${picks.length}):` : 'Nobody saved a pick on the board for this draw.'));
+        for (const pick of picks) rows.push(item(`${pick.name}'s pick ${pick.numbers.join(' ')}: ${verdict(pick.numbers, entered)}`));
+      } catch (error) {
+        rows.push(item(`The cousins' picks could not be read: ${error.message}`));
+      }
+    }
+    $('extraResult').replaceChildren(...rows);
+  };
+
+  $('checkExtra').onclick = async () => {
     try {
       const entered = KINDS.map((kind) => ({ kind, lines: checkedLines(kind) }));
       if (!entered.some((e) => e.lines.length)) throw new Error('There are no lines yet.');
-      const rows = linesFor($('extraDate').value).map(({ name, line }) => {
-        const wins = entered.filter(({ lines }) => lines.some((l) => matches(line, l).length === game.pick));
-        const best = Math.max(0, ...entered.flatMap(({ lines }) => lines.map((l) => matches(line, l).length)));
-        const item = document.createElement('li');
-        item.textContent = wins.length
-          ? `${name}: WINNING LINE in ${wins.map((w) => w.kind.name).join(' and ')}, all ${game.pick} match. Confirm with your lottery operator.`
-          : `${name}: no win, best ${best} of ${game.pick}.`;
-        return item;
-      });
-      $('extraResult').replaceChildren(...rows);
+      await showCheck(entered, $('extraDate').value);
       say(`Checked against ${entered.map((e) => `${e.lines.length} ${e.kind.name}`).join(' and ')} lines.`);
     } catch (error) {
       say(error.message);
@@ -146,13 +163,13 @@ export function setupExtras({ linesFor, reload }) {
     say('Saving. This takes about a minute\u2026');
     try {
       await runWorkflow(token, inputs);
+      await showCheck(entered, date);
       // Saved lines cannot be removed from the page, so they must not be sent twice.
       // Rows added while saving stay in the box.
       for (const { kind, lines } of entered) {
         const sent = lines.map(sameLine);
         part('lines', kind).value = typedLines(kind).filter((l) => !sent.includes(sameLine(l))).map((l) => l.join(' ')).join('\n');
       }
-      $('extraResult').replaceChildren();
       await reload();
       say(`Saved ${entered.map((e) => `${e.lines.length} ${e.kind.name}`).join(' and ')} lines for the ${date} draw, for everyone.`);
     } catch (error) {

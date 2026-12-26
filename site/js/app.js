@@ -8,6 +8,7 @@ import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
 import { createBoxes } from './numberboxes.js';
 import { openPicks, resetPicks, setPicksDraws, setupPicks } from './picks.js';
+import { openBuying, refreshBuyTab, resetBuying } from './buying.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
@@ -725,6 +726,7 @@ $('tabs').addEventListener('click', (event) => {
   $('tooltip').hidden = true;
   if (tab === 'check' || tab === 'about') openCheck();
   if (tab === 'board') openPicks();
+  if (tab === 'buy') openBuying();
 });
 
 function describeGame() {
@@ -738,6 +740,8 @@ function describeGame() {
   $('sourceLink').href = `https://lotteryexplorer.com/en/${game.id === 'on49' ? 'ontario49' : 'lottomax'}/winning-numbers/`;
   $('extras').hidden = !game.extras;
   resetPicks();
+  resetBuying();
+  refreshBuyTab();
 }
 
 // Every line that existed before a draw, for checking a screenshot against it.

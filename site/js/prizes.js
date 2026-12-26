@@ -75,3 +75,17 @@ export function totalPrizes(gameId, lines, draw) {
   }
   return total;
 }
+
+const EXTRA_NAMES = { maxmillions: 'MaxMillions', maxplus: 'MAXPLUS' };
+
+// How a line did against the MaxMillions and MAXPLUS lines saved for a draw. Only 7 of 7 pays.
+export function extraChecks(line, draw) {
+  return Object.entries(EXTRA_PRIZES).map(([field, info]) => {
+    const lines = draw[field] ?? [];
+    const name = EXTRA_NAMES[field];
+    if (!lines.length) return { field, name, entered: false, best: 0, wins: 0, cash: 0, lines: 0 };
+    const counts = lines.map((l) => l.filter((n) => line.includes(n)).length);
+    const wins = counts.filter((c) => c === line.length).length;
+    return { field, name, entered: true, best: Math.max(...counts), wins, cash: wins * info.cash, lines: lines.length };
+  });
+}

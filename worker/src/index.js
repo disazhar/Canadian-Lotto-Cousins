@@ -53,9 +53,9 @@ async function who(request, env, now) {
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
   const payload = token ? await readToken(token, env.TOKEN_SECRET, now) : null;
   if (!payload) return refuse(401, 'Please sign in again.');
-  const me = await one(env.DB, 'SELECT id, name, is_admin FROM cousins WHERE id = ?', payload.sub);
+  const me = await one(env.DB, 'SELECT id, name, is_admin, is_buyer FROM cousins WHERE id = ?', payload.sub);
   if (!me) return refuse(401, 'Please sign in again.');
-  return { id: me.id, name: me.name, admin: Boolean(me.is_admin) };
+  return { id: me.id, name: me.name, admin: Boolean(me.is_admin), buyer: Boolean(me.is_buyer) };
 }
 
 const needAdmin = (me) => {
@@ -75,18 +75,18 @@ async function login(env, request, now) {
   }
   await run(env.DB, 'UPDATE cousins SET fails = 0, locked_until = 0 WHERE id = ?', row.id);
   const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
-  return { token, name: row.name, admin: Boolean(row.is_admin), mustChange: Boolean(row.must_change) };
+  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer), mustChange: Boolean(row.must_change) };
 }
 
 async function claim(env, request, now) {
   const data = await body(request);
   const salt = needHex(data.salt, 32, 'The salt');
   const key = needHex(data.key, 32, 'The password');
-  const row = await one(env.DB, "SELECT id, name, is_admin FROM cousins WHERE name = ? AND pw_hash = ''", String(data.name ?? ''));
+  const row = await one(env.DB, "SELECT id, name, is_admin, is_buyer FROM cousins WHERE name = ? AND pw_hash = ''", String(data.name ?? ''));
   if (!row) return refuse(409, 'That name already has a password. Sign in with it, or ask the admin to reset it.');
   await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, must_change = 0, fails = 0, locked_until = 0 WHERE id = ?', salt, await sha256Hex(key), row.id);
   const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
-  return { token, name: row.name, admin: Boolean(row.is_admin) };
+  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer) };
 }
 
 async function saveCousin(env, data, now, { create, own = false }) {
@@ -184,10 +184,11 @@ async function editPick(env, me, id, data, now) {
 }
 
 async function setStatus(env, me, id, data, now) {
-  needAdmin(me);
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
-  if (row.game !== 'lottomax') refuse(400, 'Only Lotto Max lines are finalized.');
+  if (row.game === 'lottomax') needAdmin(me);
+  else if (!me.admin && !me.buyer) refuse(403, 'Only the buyer or an admin can do that.');
+  else if (locked(row.draw_date, now)) refuse(423, 'That draw is closed, so its lines can no longer be marked.');
   if (!['open', 'bought', 'not_bought'].includes(data.status)) refuse(400, 'The status must be open, bought or not_bought.');
   await run(env.DB, 'UPDATE picks SET status = ?, updated_at = ? WHERE id = ?', data.status, now, id);
   return { id, status: data.status };
@@ -259,9 +260,18 @@ async function route(request, env, now) {
     needAdmin(me);
     return saveCousin(env, await body(request), now, { create: false });
   }
+  if (method === 'GET' && path === '/me') return { name: me.name, admin: me.admin, buyer: me.buyer };
+  if (method === 'POST' && path === '/admin/cousins/buyer') {
+    needAdmin(me);
+    const data = await body(request);
+    const name = cleanName(data.name);
+    const done = await run(env.DB, 'UPDATE cousins SET is_buyer = ? WHERE name = ?', data.buyer ? 1 : 0, name);
+    if (!done.meta.changes) refuse(404, `${name} was not found.`);
+    return { ok: true };
+  }
   if (method === 'GET' && path === '/admin/cousins') {
     needAdmin(me);
-    return { cousins: (await all(env.DB, 'SELECT name, is_admin FROM cousins ORDER BY name')).map((r) => ({ name: r.name, admin: Boolean(r.is_admin) })) };
+    return { cousins: (await all(env.DB, 'SELECT name, is_admin, is_buyer FROM cousins ORDER BY name')).map((r) => ({ name: r.name, admin: Boolean(r.is_admin), buyer: Boolean(r.is_buyer) })) };
   }
   if (method === 'POST' && path === '/admin/cousins/role') {
     needAdmin(me);

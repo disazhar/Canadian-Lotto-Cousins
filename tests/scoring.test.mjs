@@ -4,21 +4,22 @@ import { money, scoreBoard } from '../site/js/scoring.js';
 
 const pick = (id, name, numbers, extra = {}) => ({ id, name, numbers, kind: 'own', status: 'open', ...extra });
 
-test('Ontario 49: each cousin is scored on their own lines, no sharing', () => {
+test('Ontario 49: only lines the buyer marked bought count, each cousin on their own', () => {
   const draw = { numbers: [6, 12, 13, 17, 35, 42], bonus: 22 };
   const view = {
     picks: [
-      pick(1, 'Bilal', [6, 12, 13, 17, 35, 1]), // 5/6: $500
-      pick(2, 'Bilal', [6, 12, 13, 1, 2, 3]), // 3/6: $10
-      pick(3, 'Chen', [6, 12, 4, 1, 2, 3]), // 2/6: Free Play
-      pick(4, 'Chen', [9, 10, 11, 14, 15, 16]), // nothing
+      pick(1, 'Bilal', [6, 12, 13, 17, 35, 1], { status: 'bought' }), // 5/6: $500
+      pick(2, 'Bilal', [6, 12, 13, 1, 2, 3], { status: 'bought' }), // 3/6: $10
+      pick(3, 'Chen', [6, 12, 4, 1, 2, 3], { status: 'bought' }), // 2/6: Free Play
+      pick(4, 'Chen', [9, 10, 11, 14, 15, 16], { status: 'bought' }), // nothing
+      pick(5, 'Chen', [6, 12, 13, 17, 35, 42]), // 6/6 but never bought: ignored
     ],
   };
   const { people } = scoreBoard('on49', view, draw);
   const bilal = people.find((p) => p.name === 'Bilal');
   const chen = people.find((p) => p.name === 'Chen');
   assert.deepEqual([bilal.cash, bilal.lines, bilal.wins.length], [510, 2, 2]);
-  assert.deepEqual([chen.cash, chen.free, chen.lines, chen.wins.length], [0, 1, 2, 1]);
+  assert.deepEqual([chen.cash, chen.free, chen.lines, chen.wins.length, chen.notBought], [0, 1, 2, 1, 1]);
 });
 
 test('Lotto Max: only bought lines count and cash is split between the sharing cousins', () => {

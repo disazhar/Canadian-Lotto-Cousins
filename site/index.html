@@ -123,6 +123,7 @@
     <button data-tab="patterns">Patterns</button>
     <button data-tab="check">Check</button>
     <button data-tab="board" id="boardTab">Picks</button>
+    <button data-tab="buy" id="buyTab" hidden>Buying</button>
     <button data-tab="score">Scoreboard</button>
     <button data-tab="about">About</button>
   </nav>
@@ -259,6 +260,23 @@
         </details>
       </div>
       <p id="boardInfo" class="small" role="status"></p>
+    </section>
+
+    <section id="buy" hidden>
+      <h2>Buying</h2>
+      <p class="small">You buy the Ontario 49 tickets for everyone. Mark each line bought or not bought so the cousins can see it, and read the history to see who won what.</p>
+      <h3 id="buyTitle"></h3>
+      <p id="buyCutoff" class="small"></p>
+      <p id="buySummary"></p>
+      <button id="buyAll" type="button" hidden>Mark all waiting lines bought</button>
+      <div id="buyList"></div>
+      <div id="buyPast" hidden>
+        <h3>History</h3>
+        <p class="small">Pick a past draw to see each cousin's lines, what was bought and what it won.</p>
+        <div id="buyDates" class="share-list"></div>
+      </div>
+      <div id="buyResult"></div>
+      <p id="buyInfo" class="small" role="status"></p>
     </section>
 
     <section id="score" hidden>

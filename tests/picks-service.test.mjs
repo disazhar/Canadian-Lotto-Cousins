@@ -138,7 +138,7 @@ test('admin adds, resets and removes cousins; anyone changes their own password'
   assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('b'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 200);
   assert.ok((await signIn(env, 'Bilal', 'f')).token);
   assert.equal((await call(env, 'GET', '/admin/cousins', null, bilal)).status, 403);
-  assert.deepEqual((await call(env, 'GET', '/admin/cousins', null, amina)).data.cousins.find((c) => c.name === 'Bilal'), { name: 'Bilal', admin: false });
+  assert.deepEqual((await call(env, 'GET', '/admin/cousins', null, amina)).data.cousins.find((c) => c.name === 'Bilal'), { name: 'Bilal', admin: false, buyer: false });
   assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Bilal', admin: true }, bilal)).status, 403);
   assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Amina', admin: false }, amina)).status, 400);
   assert.equal((await call(env, 'POST', '/admin/cousins/role', { name: 'Bilal', admin: true }, amina)).status, 200);
@@ -164,6 +164,21 @@ test('a cousin added without a password claims the name once; Lotto Max allows o
   assert.equal((await call(env, 'POST', '/picks', one, bilal)).status, 200);
   const second = await call(env, 'POST', '/picks', { ...one, numbers: [8, 9, 10, 11, 12, 13, 14] }, bilal);
   assert.equal(second.status, 409);
+});
+
+test('the buyer, set by an admin, can mark Ontario 49 lines bought but not Lotto Max lines', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const on = await call(env, 'POST', '/picks', { game: 'on49', date: ON_DATE, numbers: [1, 2, 3, 4, 5, 6] }, amina);
+  const id = on.data.id;
+  assert.equal((await call(env, 'POST', `/picks/${id}/status`, { status: 'bought' }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/admin/cousins/buyer', { name: 'Bilal', buyer: true }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/admin/cousins/buyer', { name: 'Bilal', buyer: true }, amina)).status, 200);
+  assert.equal((await call(env, 'GET', '/me', null, bilal)).data.buyer, true);
+  assert.equal((await call(env, 'POST', `/picks/${id}/status`, { status: 'bought' }, bilal)).status, 200);
+  const lm = await call(env, 'POST', '/picks', { game: 'lottomax', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6, 7] }, amina);
+  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, bilal)).status, 403);
 });
 
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {

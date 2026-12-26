@@ -27,6 +27,8 @@ export function createApi(base = PICKS_URL, fetchImpl = (...args) => fetch(...ar
     remove: (token, id) => call('DELETE', `/picks/${id}`, { token }),
     dates: (token, game) => call('GET', `/dates?game=${encodeURIComponent(game)}`, { token }),
     setStatus: (token, id, status) => call('POST', `/picks/${id}/status`, { token, body: { status } }),
+    me: (token) => call('GET', '/me', { token }),
+    setBuyer: (token, name, buyer) => call('POST', '/admin/cousins/buyer', { token, body: { name, buyer } }),
     cousins: (token) => call('GET', '/admin/cousins', { token }),
     setRole: (token, name, admin) => call('POST', '/admin/cousins/role', { token, body: { name, admin } }),
     addCousin: (token, body) => call('POST', '/admin/cousins', { token, body }),

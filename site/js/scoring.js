@@ -7,8 +7,8 @@ export const money = (n) => `$${n.toLocaleString('en-CA', { minimumFractionDigit
 // `view` is the board from the service: { picks, shares, cousins }. `draw` is { numbers, bonus }.
 export function scoreBoard(gameId, view, draw) {
   const entries = view.picks.map((pick) => {
-    // Lotto Max wins only count on lines the admin marked as bought; each cousin buys their own Ontario 49 lines.
-    const counted = gameId === 'on49' || pick.status === 'bought';
+    // Only lines marked bought count: by the admin for Lotto Max, by the buyer for Ontario 49.
+    const counted = pick.status === 'bought';
     return { ...pick, counted, prize: prizeFor(gameId, pick.numbers, draw.numbers, draw.bonus) };
   });
   const winning = entries.filter((e) => e.counted && e.prize.kind !== 'none');
@@ -16,8 +16,9 @@ export function scoreBoard(gameId, view, draw) {
   if (gameId === 'on49') {
     const byName = new Map();
     for (const e of entries) {
-      const person = byName.get(e.name) ?? { name: e.name, lines: 0, cash: 0, free: 0, wins: [] };
-      person.lines += 1;
+      const person = byName.get(e.name) ?? { name: e.name, lines: 0, notBought: 0, cash: 0, free: 0, wins: [] };
+      if (e.counted) person.lines += 1;
+      else person.notBought += 1;
       byName.set(e.name, person);
     }
     for (const e of winning) {

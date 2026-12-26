@@ -55,3 +55,13 @@ test('describing and totalling prizes on one draw', () => {
   assert.equal(describePrize(prizeFor('on49', lines[2], draw.numbers, draw.bonus)), 'No prize');
   assert.deepEqual(totalPrizes('on49', lines, draw), { lines: 3, cost: 3, cash: 10, free: 1, other: 0 });
 });
+
+import { extraChecks } from '../site/js/prizes.js';
+
+test('a line is checked against MaxMillions and MAXPLUS lines; only 7 of 7 pays', () => {
+  const draw = { maxmillions: [[1, 2, 3, 4, 5, 6, 7], [10, 11, 12, 13, 14, 15, 16]], maxplus: [] };
+  const [mm, plus] = extraChecks([1, 2, 3, 4, 5, 6, 7], draw);
+  assert.deepEqual([mm.entered, mm.wins, mm.cash, mm.best, mm.lines], [true, 1, 1000000, 7, 2]);
+  assert.equal(plus.entered, false);
+  assert.equal(extraChecks([1, 2, 3, 4, 5, 6, 40], draw)[0].wins, 0);
+});

@@ -5,6 +5,7 @@ import { nextDraw } from './engine.js';
 import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
+import { extraChecks } from './prizes.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -142,8 +143,7 @@ const prizeText = (prize) => {
   return `${prize.label}: ${money(prize.cash)}${prize.shared ? ' (shared with any other winners)' : ''}`;
 };
 
-async function showResult(me, day) {
-  const box = $('boardResult');
+export async function showResult(me, day, box = $('boardResult')) {
   box.replaceChildren(node('p', 'Working\u2026', 'small'));
   try {
     const draw = draws.find((d) => d.date === day);
@@ -159,6 +159,13 @@ async function showResult(me, day) {
       line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
       const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ${prizeText(e.prize)}` : 'Not on the ticket: it was not marked bought, so it does not count.', 'small');
       card.append(line, result);
+      if (game.id === 'lottomax') {
+        for (const x of extraChecks(e.numbers, draw)) {
+          if (!x.entered) card.append(node('p', `${x.name}: lines not entered for this draw yet.`, 'small'));
+          else if (x.wins) card.append(node('p', `${x.name}: all ${game.pick} match! ${money(x.cash)}. Confirm with OLG.`, 'warning'));
+          else card.append(node('p', `${x.name}: no win, best ${x.best} of ${game.pick} across ${x.lines} lines.`, 'small'));
+        }
+      }
       return card;
     });
     const summary = node('div', undefined, 'pick-card');
