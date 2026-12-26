@@ -174,6 +174,7 @@ async function castVote(env, me, id, now) {
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
   if (!row || row.game !== 'lottomax' || row.kind !== 'extra') return refuse(404, 'That suggested line was not found.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
+  if (row.status === 'bought') refuse(409, 'This line is already bought, so votes can no longer change.');
   if (row.cousin_id === me.id) refuse(409, 'That is your own line.');
   if (await one(env.DB, "SELECT id FROM picks WHERE game = 'lottomax' AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", row.draw_date, me.id)) {
     refuse(409, 'You already have your own line for this draw. Delete it first to vote for another.');
@@ -185,8 +186,9 @@ async function castVote(env, me, id, now) {
 }
 
 async function takeVoteBack(env, me, id, now) {
-  const row = await one(env.DB, 'SELECT draw_date FROM picks WHERE id = ?', id);
+  const row = await one(env.DB, 'SELECT draw_date, status FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
+  if (row.status === 'bought') refuse(409, 'This line is already bought, so votes can no longer change.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', id, me.id);
   return { id, voted: false };

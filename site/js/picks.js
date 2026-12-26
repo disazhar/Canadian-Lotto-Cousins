@@ -84,7 +84,7 @@ function pickRow(pick, view, me, lotto) {
     head.append(' ', badge);
     card.append(detail);
     const ownLine = view.picks.some((p) => p.kind === 'extra' && p.name === me.name);
-    if (!view.locked && pick.name !== me.name) {
+    if (!view.locked && pick.status !== 'bought' && pick.name !== me.name) {
       if (voters.includes(me.name)) {
         const back = node('button', 'Take my vote back');
         back.type = 'button';

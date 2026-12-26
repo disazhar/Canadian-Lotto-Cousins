@@ -207,6 +207,9 @@ test('suggesting a line someone else suggested adds a vote; one line choice per 
   assert.equal((await call(env, 'POST', `/picks/${other.data.id}/vote`, null, chen)).status, 200);
   board = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data;
   assert.deepEqual(board.picks.map((p) => p.voters), [[], ['Chen']]);
+  assert.equal((await call(env, 'POST', `/picks/${other.data.id}/status`, { status: 'bought' }, amina)).status, 200);
+  assert.equal((await call(env, 'DELETE', `/picks/${other.data.id}/vote`, null, chen)).status, 409); // bought: votes are frozen too
+  assert.equal((await call(env, 'POST', `/picks/${other.data.id}/status`, { status: 'open' }, amina)).status, 200);
   assert.equal((await call(env, 'DELETE', `/picks/${other.data.id}/vote`, null, chen)).status, 200);
   await call(env, 'PUT', `/picks/${first.data.id}`, { numbers: [1, 2, 3, 4, 5, 6, 8] }, bilal);
   assert.deepEqual((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data.picks.map((p) => p.voters), [[], []]);
