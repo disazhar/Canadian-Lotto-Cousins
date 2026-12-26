@@ -1,0 +1,11 @@
+name = "lucky-cousins-picks"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://disazhar.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lucky-cousins"
+database_id = "1c203db9-b190-431f-b7c1-e93f58436746"

@@ -1,0 +1,270 @@
+// Picks service for the cousins: sign-in, picks, Lotto Max finalizing and shares. Runs on Cloudflare Workers with D1.
+import { GAMES } from '../../site/js/game.js';
+import { checkDrawDate, cleanName, cleanNumbers, cutoff, readToken, sameText, sha256Hex, signToken } from './logic.js';
+
+const TOKEN_DAYS = 7;
+const MAX_FAILS = 5;
+const LOCK_MS = 15 * 60000;
+const MAX_PICKS = 20;
+const HEX = /^[0-9a-f]+$/;
+
+class Refusal extends Error {
+  constructor(status, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+const refuse = (status, message, extra) => {
+  throw new Refusal(status, message, extra);
+};
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin');
+  const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+  return {
+    ...(origin && allowed.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  };
+}
+
+const json = (data, status, headers) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+const one = (db, sql, ...args) => db.prepare(sql).bind(...args).first();
+const all = async (db, sql, ...args) => (await db.prepare(sql).bind(...args).all()).results;
+const run = (db, sql, ...args) => db.prepare(sql).bind(...args).run();
+
+async function body(request) {
+  try {
+    const data = await request.json();
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+  } catch {
+    // falls through to the refusal
+  }
+  return refuse(400, 'The request body must be a JSON object.');
+}
+
+const needHex = (value, min, what) => {
+  if (typeof value !== 'string' || value.length < min || value.length > 200 || !HEX.test(value)) refuse(400, `${what} is not valid.`);
+  return value;
+};
+
+async function who(request, env, now) {
+  const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+  const payload = token ? await readToken(token, env.TOKEN_SECRET, now) : null;
+  if (!payload) return refuse(401, 'Please sign in again.');
+  const me = await one(env.DB, 'SELECT id, name, is_admin FROM cousins WHERE id = ?', payload.sub);
+  if (!me) return refuse(401, 'Please sign in again.');
+  return { id: me.id, name: me.name, admin: Boolean(me.is_admin) };
+}
+
+const needAdmin = (me) => {
+  if (!me.admin) refuse(403, 'Only the admin can do that.');
+};
+
+async function login(env, request, now) {
+  const { name, key } = await body(request);
+  needHex(key, 32, 'The password');
+  const row = await one(env.DB, 'SELECT * FROM cousins WHERE name = ?', String(name ?? ''));
+  if (!row) return refuse(401, 'That name or password is not right.');
+  if (row.locked_until > now) return refuse(429, 'Too many wrong tries. Wait a few minutes.');
+  if (!sameText(await sha256Hex(key), row.pw_hash)) {
+    const fails = row.fails + 1;
+    await run(env.DB, 'UPDATE cousins SET fails = ?, locked_until = ? WHERE id = ?', fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? now + LOCK_MS : 0, row.id);
+    return refuse(401, 'That name or password is not right.');
+  }
+  await run(env.DB, 'UPDATE cousins SET fails = 0, locked_until = 0 WHERE id = ?', row.id);
+  const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
+  return { token, name: row.name, admin: Boolean(row.is_admin) };
+}
+
+async function saveCousin(env, data, now, { create }) {
+  const name = cleanName(data.name);
+  const salt = needHex(data.salt, 32, 'The salt');
+  const hash = await sha256Hex(needHex(data.key, 32, 'The password'));
+  if (create) {
+    if (await one(env.DB, 'SELECT id FROM cousins WHERE name = ?', name)) refuse(409, `${name} already exists.`);
+    await run(env.DB, 'INSERT INTO cousins (name, salt, pw_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)', name, salt, hash, data.admin ? 1 : 0, now);
+  } else {
+    const done = await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, fails = 0, locked_until = 0 WHERE name = ?', salt, hash, name);
+    if (!done.meta.changes) refuse(404, `${name} was not found.`);
+  }
+  return { ok: true };
+}
+
+const parseLine = (text) => text.split(',').map(Number);
+
+function showPick(row) {
+  return { id: row.id, name: row.name, numbers: parseLine(row.numbers), kind: row.kind, status: row.status, updated: row.updated_at };
+}
+
+function gameAndDate(game, date, now) {
+  const problem = checkDrawDate(game, date, now);
+  if (problem) refuse(400, problem);
+}
+
+const locked = (date, now) => now >= cutoff(date);
+
+async function board(env, url, now) {
+  const game = url.searchParams.get('game');
+  const date = url.searchParams.get('date');
+  if (!GAMES[game] || !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) refuse(400, 'Give a game and a draw date.');
+  const rows = await all(
+    env.DB,
+    'SELECT p.*, c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? ORDER BY p.id',
+    game,
+    date,
+  );
+  const set = await one(env.DB, 'SELECT 1 AS x FROM share_set WHERE draw_date = ?', date);
+  const shares = set ? (await all(env.DB, 'SELECT c.name FROM shares s JOIN cousins c ON c.id = s.cousin_id WHERE s.draw_date = ? ORDER BY c.name', date)).map((r) => r.name) : null;
+  const cousins = (await all(env.DB, 'SELECT name FROM cousins ORDER BY name')).map((r) => r.name);
+  return { game, date, locked: locked(date, now), cutoff: cutoff(date), picks: rows.map(showPick), shares, cousins };
+}
+
+async function addPick(env, me, data, now) {
+  const { game, date } = data;
+  gameAndDate(game, date, now);
+  if (locked(date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
+  let numbers;
+  try {
+    numbers = cleanNumbers(game, data.numbers);
+  } catch (error) {
+    return refuse(400, error.message);
+  }
+  const kind = game === 'on49' ? 'own' : data.kind === 'group' ? 'group' : 'extra';
+  if (kind === 'group') {
+    needAdmin(me);
+    if (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND kind = 'group'", game, date)) refuse(409, 'The group line is already set. Edit it instead.');
+  }
+  const mine = await one(env.DB, 'SELECT COUNT(*) AS n FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ?', game, date, me.id);
+  if (mine.n >= MAX_PICKS) refuse(409, `You already have ${MAX_PICKS} picks for this draw.`);
+  const text = numbers.join(',');
+  const clash = await one(env.DB, 'SELECT c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ?', game, date, text);
+  if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
+  const done = await run(env.DB, 'INSERT INTO picks (game, draw_date, cousin_id, numbers, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', game, date, me.id, text, kind, now, now);
+  return { id: done.meta.last_row_id, numbers, kind };
+}
+
+async function ownPick(env, me, id, now) {
+  const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
+  if (!row) return refuse(404, 'That pick was not found.');
+  if (row.cousin_id !== me.id && !me.admin) refuse(403, 'That pick belongs to someone else.');
+  if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
+  return row;
+}
+
+async function editPick(env, me, id, data, now) {
+  const row = await ownPick(env, me, id, now);
+  let numbers;
+  try {
+    numbers = cleanNumbers(row.game, data.numbers);
+  } catch (error) {
+    return refuse(400, error.message);
+  }
+  const text = numbers.join(',');
+  const clash = await one(env.DB, 'SELECT c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ? AND p.id != ?', row.game, row.draw_date, text, id);
+  if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
+  await run(env.DB, "UPDATE picks SET numbers = ?, status = 'open', updated_at = ? WHERE id = ?", text, now, id);
+  return { id, numbers };
+}
+
+async function setStatus(env, me, id, data, now) {
+  needAdmin(me);
+  const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
+  if (!row) return refuse(404, 'That pick was not found.');
+  if (row.game !== 'lottomax') refuse(400, 'Only Lotto Max lines are finalized.');
+  if (!['open', 'bought', 'not_bought'].includes(data.status)) refuse(400, 'The status must be open, bought or not_bought.');
+  await run(env.DB, 'UPDATE picks SET status = ?, updated_at = ? WHERE id = ?', data.status, now, id);
+  return { id, status: data.status };
+}
+
+async function setShares(env, me, data, now) {
+  needAdmin(me);
+  const { date } = data;
+  gameAndDate('lottomax', date, now);
+  const names = data.names === null ? null : Array.isArray(data.names) ? data.names : refuse(400, 'Give a list of names, or null for everyone.');
+  await run(env.DB, 'DELETE FROM shares WHERE draw_date = ?', date);
+  await run(env.DB, 'DELETE FROM share_set WHERE draw_date = ?', date);
+  if (names === null) return { shares: null };
+  const ids = [];
+  for (const name of names) {
+    const row = await one(env.DB, 'SELECT id FROM cousins WHERE name = ?', String(name));
+    if (!row) refuse(404, `${name} was not found.`);
+    ids.push(row.id);
+  }
+  await run(env.DB, 'INSERT INTO share_set (draw_date) VALUES (?)', date);
+  for (const id of new Set(ids)) await run(env.DB, 'INSERT INTO shares (draw_date, cousin_id) VALUES (?, ?)', date, id);
+  return { shares: names };
+}
+
+async function route(request, env, now) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method;
+
+  if (method === 'GET' && path === '/names') {
+    return { cousins: (await all(env.DB, 'SELECT name, salt FROM cousins ORDER BY name')).map((r) => ({ name: r.name, salt: r.salt })) };
+  }
+  if (method === 'POST' && path === '/login') return login(env, request, now);
+
+  const me = await who(request, env, now);
+  if (method === 'GET' && path === '/board') return board(env, url, now);
+  if (method === 'GET' && path === '/dates') {
+    const game = url.searchParams.get('game');
+    if (!GAMES[game]) refuse(400, 'Unknown game.');
+    return { dates: (await all(env.DB, 'SELECT DISTINCT draw_date FROM picks WHERE game = ? ORDER BY draw_date DESC LIMIT 60', game)).map((r) => r.draw_date) };
+  }
+  if (method === 'POST' && path === '/picks') return addPick(env, me, await body(request), now);
+
+  const pick = path.match(/^\/picks\/(\d+)(\/status)?$/);
+  if (pick) {
+    const id = Number(pick[1]);
+    if (method === 'PUT' && !pick[2]) return editPick(env, me, id, await body(request), now);
+    if (method === 'DELETE' && !pick[2]) {
+      await ownPick(env, me, id, now);
+      await run(env.DB, 'DELETE FROM picks WHERE id = ?', id);
+      return { ok: true };
+    }
+    if (method === 'POST' && pick[2]) return setStatus(env, me, id, await body(request), now);
+  }
+
+  if (method === 'POST' && path === '/shares') return setShares(env, me, await body(request), now);
+  if (method === 'POST' && path === '/me/password') {
+    const data = await body(request);
+    const row = await one(env.DB, 'SELECT pw_hash FROM cousins WHERE id = ?', me.id);
+    if (!sameText(await sha256Hex(needHex(data.oldKey, 32, 'The current password')), row.pw_hash)) refuse(403, 'The current password is not right.');
+    return saveCousin(env, { name: me.name, salt: data.salt, key: data.key }, now, { create: false });
+  }
+  if (method === 'POST' && path === '/admin/cousins') {
+    needAdmin(me);
+    return saveCousin(env, await body(request), now, { create: true });
+  }
+  if (method === 'POST' && path === '/admin/cousins/reset') {
+    needAdmin(me);
+    return saveCousin(env, await body(request), now, { create: false });
+  }
+  const gone = path.match(/^\/admin\/cousins\/(.+)$/);
+  if (method === 'DELETE' && gone) {
+    needAdmin(me);
+    const name = decodeURIComponent(gone[1]);
+    if (name.toLowerCase() === me.name.toLowerCase()) refuse(400, 'You cannot remove yourself.');
+    const done = await run(env.DB, 'DELETE FROM cousins WHERE name = ?', name);
+    if (!done.meta.changes) refuse(404, `${name} was not found.`);
+    return { ok: true };
+  }
+  return refuse(404, 'Not found.');
+}
+
+export async function handle(request, env, now = Date.now()) {
+  const cors = corsHeaders(request, env);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  try {
+    if (!env.TOKEN_SECRET) refuse(500, 'The service is not set up.');
+    return json(await route(request, env, now), 200, cors);
+  } catch (error) {
+    if (error instanceof Refusal) return json({ error: error.message, ...error.extra }, error.status, cors);
+    return json({ error: 'Something went wrong.' }, 500, cors);
+  }
+}
+
+export default { fetch: (request, env) => handle(request, env) };

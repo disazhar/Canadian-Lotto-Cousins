@@ -1,0 +1,31 @@
+CREATE TABLE IF NOT EXISTS cousins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  salt TEXT NOT NULL,
+  pw_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game TEXT NOT NULL,
+  draw_date TEXT NOT NULL,
+  cousin_id INTEGER NOT NULL REFERENCES cousins(id) ON DELETE CASCADE,
+  numbers TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS picks_line ON picks (game, draw_date, numbers);
+CREATE INDEX IF NOT EXISTS picks_draw ON picks (game, draw_date);
+CREATE TABLE IF NOT EXISTS shares (
+  draw_date TEXT NOT NULL,
+  cousin_id INTEGER NOT NULL REFERENCES cousins(id) ON DELETE CASCADE,
+  PRIMARY KEY (draw_date, cousin_id)
+);
+CREATE TABLE IF NOT EXISTS share_set (
+  draw_date TEXT PRIMARY KEY
+);

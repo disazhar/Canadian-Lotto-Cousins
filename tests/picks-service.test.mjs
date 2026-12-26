@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { handle } from '../worker/src/index.js';
+import { cutoff, readToken, signToken } from '../worker/src/logic.js';
+
+// A D1-shaped wrapper over SQLite, so the real SQL runs in the tests.
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(readFileSyncSchema());
+  const make = (sql, args = []) => ({
+    bind: (...a) => make(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => {
+      const r = db.prepare(sql).run(...args);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  return { prepare: (sql) => make(sql) };
+}
+import { readFileSync } from 'node:fs';
+const readFileSyncSchema = () => readFileSync(new URL('../worker/schema.sql', import.meta.url), 'utf8');
+
+const NOW = Date.parse('2026-12-24T12:00:00Z'); // Thursday morning in Toronto
+const ON_DATE = '2026-12-26'; // Saturday: an Ontario 49 draw
+const LM_DATE = '2026-12-25'; // Friday: a Lotto Max draw
+const key = (n) => n.repeat(32).slice(0, 64);
+
+async function setup() {
+  const env = { DB: d1(), TOKEN_SECRET: 'test-secret', ALLOWED_ORIGINS: 'https://example.test' };
+  for (const [name, admin] of [['Amina', 1], ['Bilal', 0], ['Chen', 0]]) {
+    await env.DB.prepare('INSERT INTO cousins (name, salt, pw_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(name, 'ab'.repeat(16), await (await import('../worker/src/logic.js')).sha256Hex(key(name[0].toLowerCase() === 'a' ? 'a' : name[0].toLowerCase() === 'b' ? 'b' : 'c')), admin, NOW).run();
+  }
+  return env;
+}
+const call = async (env, method, path, data, token, now = NOW) => {
+  const res = await handle(new Request(`https://x.test${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', Origin: 'https://example.test' }, body: data ? JSON.stringify(data) : undefined }), env, now);
+  return { status: res.status, data: await res.json().catch(() => null), headers: res.headers };
+};
+const signIn = async (env, name, k, now = NOW) => (await call(env, 'POST', '/login', { name, key: key(k) }, null, now)).data;
+
+test('names are listed without sign-in, and sign-in checks the password', async () => {
+  const env = await setup();
+  assert.deepEqual((await call(env, 'GET', '/names')).data.cousins.map((c) => c.name), ['Amina', 'Bilal', 'Chen']);
+  assert.equal((await call(env, 'POST', '/login', { name: 'Amina', key: key('b') })).status, 401);
+  const ok = await signIn(env, 'Amina', 'a');
+  assert.equal(ok.admin, true);
+  assert.equal((await call(env, 'GET', '/board?game=on49&date=' + ON_DATE)).status, 401);
+  assert.equal((await call(env, 'GET', '/board?game=on49&date=' + ON_DATE, null, 'forged.token')).status, 401);
+});
+
+test('five wrong tries lock the name for a while', async () => {
+  const env = await setup();
+  for (let i = 0; i < 5; i++) await call(env, 'POST', '/login', { name: 'Bilal', key: key('c') });
+  assert.equal((await call(env, 'POST', '/login', { name: 'Bilal', key: key('b') })).status, 429);
+  assert.ok((await signIn(env, 'Bilal', 'b', NOW + 16 * 60000)).token);
+});
+
+test('a cousin adds, edits and deletes only their own Ontario 49 picks; lines cannot repeat', async () => {
+  const env = await setup();
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  const add = await call(env, 'POST', '/picks', { game: 'on49', date: ON_DATE, numbers: [40, 3, 9, 12, 21, 33] }, bilal);
+  assert.deepEqual(add.data.numbers, [3, 9, 12, 21, 33, 40]);
+  const dup = await call(env, 'POST', '/picks', { game: 'on49', date: ON_DATE, numbers: [3, 9, 12, 21, 33, 40] }, chen);
+  assert.equal(dup.status, 409);
+  assert.equal(dup.data.by, 'Bilal');
+  assert.equal((await call(env, 'PUT', `/picks/${add.data.id}`, { numbers: [1, 2, 4, 5, 6, 7] }, chen)).status, 403);
+  assert.equal((await call(env, 'PUT', `/picks/${add.data.id}`, { numbers: [1, 2, 4, 5, 6, 7] }, bilal)).status, 200);
+  const seen = (await call(env, 'GET', `/board?game=on49&date=${ON_DATE}`, null, chen)).data;
+  assert.deepEqual(seen.picks.map((p) => [p.name, p.numbers.join(',')]), [['Bilal', '1,2,4,5,6,7']]);
+  assert.equal(seen.locked, false);
+  assert.equal((await call(env, 'DELETE', `/picks/${add.data.id}`, null, chen)).status, 403);
+  assert.equal((await call(env, 'DELETE', `/picks/${add.data.id}`, null, bilal)).status, 200);
+});
+
+test('bad picks are refused: numbers, game day and the 10:30 p.m. cutoff', async () => {
+  const env = await setup();
+  const t = (await signIn(env, 'Bilal', 'b')).token;
+  const post = (data, now) => call(env, 'POST', '/picks', data, t, now);
+  assert.equal((await post({ game: 'on49', date: ON_DATE, numbers: [1, 2, 3, 4, 5, 50] })).status, 400);
+  assert.equal((await post({ game: 'on49', date: ON_DATE, numbers: [1, 2, 3, 4, 5] })).status, 400);
+  assert.equal((await post({ game: 'on49', date: ON_DATE, numbers: [1, 1, 3, 4, 5, 6] })).status, 400);
+  assert.equal((await post({ game: 'on49', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6] })).status, 400); // Friday is not an Ontario 49 day
+  assert.equal((await post({ game: 'on49', date: '2027-03-06', numbers: [1, 2, 3, 4, 5, 6] })).status, 400); // too far ahead
+  const before = cutoff(ON_DATE) - 1000;
+  assert.equal((await post({ game: 'on49', date: ON_DATE, numbers: [1, 2, 3, 4, 5, 6] }, before)).status, 200);
+  assert.equal((await post({ game: 'on49', date: ON_DATE, numbers: [1, 2, 3, 4, 5, 7] }, cutoff(ON_DATE))).status, 423);
+});
+
+test('Lotto Max: the admin sets one group line, anyone suggests extras, the admin finalizes, and shares are kept', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const group = (data, t) => call(env, 'POST', '/picks', { game: 'lottomax', date: LM_DATE, kind: 'group', ...data }, t);
+  assert.equal((await group({ numbers: [1, 2, 3, 4, 5, 6, 7] }, bilal)).status, 403);
+  assert.equal((await group({ numbers: [1, 2, 3, 4, 5, 6, 7] }, amina)).status, 200);
+  assert.equal((await group({ numbers: [8, 9, 10, 11, 12, 13, 14] }, amina)).status, 409);
+  const extra = await call(env, 'POST', '/picks', { game: 'lottomax', date: LM_DATE, numbers: [10, 20, 30, 40, 50, 51, 52], kind: 'group' }, bilal);
+  assert.equal(extra.status, 403); // a cousin cannot make a group line by asking for one
+  const mine = await call(env, 'POST', '/picks', { game: 'lottomax', date: LM_DATE, numbers: [10, 20, 30, 40, 50, 51, 52] }, bilal);
+  assert.equal(mine.status, 200);
+  assert.equal(mine.data.kind, 'extra');
+  assert.equal((await call(env, 'POST', `/picks/${mine.data.id}/status`, { status: 'bought' }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', `/picks/${mine.data.id}/status`, { status: 'bought' }, amina)).status, 200);
+  assert.equal((await call(env, 'POST', `/picks/${mine.data.id}/status`, { status: 'sold' }, amina)).status, 400);
+  assert.equal((await call(env, 'POST', '/shares', { date: LM_DATE, names: ['Amina', 'Chen'] }, amina)).status, 200);
+  const view = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data;
+  assert.deepEqual(view.shares, ['Amina', 'Chen']);
+  assert.deepEqual(view.picks.map((p) => [p.kind, p.name, p.status]), [['group', 'Amina', 'open'], ['extra', 'Bilal', 'bought']]);
+  assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, bilal)).status, 200);
+  assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.picks[1].status, 'open'); // an edit needs finalizing again
+  assert.equal((await call(env, 'POST', '/shares', { date: LM_DATE, names: null }, amina)).data.shares, null);
+  assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.shares, null);
+});
+
+test('admin adds, resets and removes cousins; anyone changes their own password', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const add = { name: 'Dana', salt: 'cd'.repeat(16), key: key('d') };
+  assert.equal((await call(env, 'POST', '/admin/cousins', add, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/admin/cousins', add, amina)).status, 200);
+  assert.equal((await call(env, 'POST', '/admin/cousins', add, amina)).status, 409);
+  assert.ok((await signIn(env, 'Dana', 'd')).token);
+  assert.equal((await call(env, 'POST', '/admin/cousins/reset', { ...add, key: key('e') }, amina)).status, 200);
+  assert.equal((await call(env, 'POST', '/login', { name: 'Dana', key: key('d') })).status, 401);
+  assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('1'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/me/password', { oldKey: key('b'), salt: 'ef'.repeat(16), key: key('f') }, bilal)).status, 200);
+  assert.ok((await signIn(env, 'Bilal', 'f')).token);
+  assert.equal((await call(env, 'DELETE', '/admin/cousins/Amina', null, amina)).status, 400);
+  assert.equal((await call(env, 'DELETE', '/admin/cousins/Dana', null, amina)).status, 200);
+});
+
+test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {
+  const secret = 'test-secret';
+  const token = await signToken({ sub: 1, exp: NOW + 1000 }, secret);
+  assert.equal((await readToken(token, secret, NOW)).sub, 1);
+  assert.equal(await readToken(token, secret, NOW + 2000), null);
+  assert.equal(await readToken(token, 'other-secret', NOW), null);
+  const env = await setup();
+  const ok = await call(env, 'GET', '/names');
+  assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://example.test');
+  const other = await handle(new Request('https://x.test/names', { headers: { Origin: 'https://evil.test' } }), env, NOW);
+  assert.equal(other.headers.get('Access-Control-Allow-Origin'), null);
+});

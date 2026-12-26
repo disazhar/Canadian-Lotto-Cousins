@@ -39,3 +39,11 @@ Optional: set the secret `RAPIDAPI_KEY` to use the [Lottizen API](https://lottiz
 ## Run locally
     node scripts/serve.mjs     # http://127.0.0.1:8080
     node --test
+
+## Picks board service (cousins' numbers)
+
+`worker/` is a small Cloudflare Worker with a D1 database. It stores each cousin's picks, the Lotto Max group line and extras, and who shares a Lotto Max draw. The website never holds the database; cousins sign in with their own password (the browser stretches it first, so the service only stores a hash of that).
+
+- Deploy: `cd worker && npx wrangler@4.30.0 deploy` with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the environment (from `.env`).
+- First admin: put `PICKS_ADMIN_NAME` and `PICKS_ADMIN_PASSWORD` in `.env`, then `node worker/bootstrap.mjs`.
+- Tests run with the rest (`node --test`); they use SQLite in memory with the same schema.
