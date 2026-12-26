@@ -72,6 +72,19 @@
         <p>Saved key: <code id="tokenValue"></code> <button id="tokenShow" type="button">Show</button></p>
         <p id="tokenInfo" class="small" role="status"></p>
         <p class="small">Lets Update results and Save for everyone start the results workflow on GitHub.</p>
+        <details class="how">
+          <summary>How to get a GitHub token</summary>
+          <ol class="small">
+            <li>Sign in to GitHub with the account that owns this site's repository (disazhar/Canadian-Lotto-Cousins), or an account with write access to it.</li>
+            <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>. This makes a fine-grained token.</li>
+            <li>Give it a name such as "Lucky Cousins" and choose an expiry (for example 90 days).</li>
+            <li>Under Repository access choose "Only select repositories" and pick <strong>Canadian-Lotto-Cousins</strong>.</li>
+            <li>Under Repository permissions open "Actions" and set it to <strong>Read and write</strong>. Nothing else is needed.</li>
+            <li>Press Generate token and copy it right away: GitHub shows it only once. It starts with <code>github_pat_</code>.</li>
+            <li>Paste it in the box below and press Save. When it expires, make a new one the same way.</li>
+          </ol>
+          <p class="small">Keep it private: never post it in a chat or a message. If it leaks, delete it on the same GitHub page and make a new one.</p>
+        </details>
         <label>Replace with a new token <input id="tokenInput" type="password" autocomplete="off" spellcheck="false"></label>
         <button id="tokenSave" type="button">Save</button>
         <button id="tokenForget" type="button">Forget</button>
@@ -81,6 +94,16 @@
         <p>Saved key: <code id="geminiValue"></code> <button id="geminiShow" type="button">Show</button></p>
         <p id="geminiInfo" class="small" role="status"></p>
         <p class="small">Reads the MaxMillions and MAXPLUS screenshots.</p>
+        <details class="how">
+          <summary>How to get a Gemini key</summary>
+          <ol class="small">
+            <li>Sign in with a Google account at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (Google AI Studio).</li>
+            <li>Press "Create API key". If it asks, choose or create a project.</li>
+            <li>Copy the key. It usually starts with <code>AIza</code>.</li>
+            <li>Paste it in the box below and press Save.</li>
+          </ol>
+          <p class="small">The free plan has daily limits; if the page says the limit is used up, try again later. Keep the key private and never post it in a chat. If it leaks, delete it on the same page and create a new one.</p>
+        </details>
         <label>Replace with a new key <input id="geminiInput" type="password" autocomplete="off" spellcheck="false"></label>
         <button id="geminiSave" type="button">Save</button>
         <button id="geminiForget" type="button">Forget</button>
