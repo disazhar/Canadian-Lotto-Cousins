@@ -228,6 +228,7 @@ export async function startGate(openGame) {
     window.dispatchEvent(new Event('buy-page-opened'));
   };
   $('buyBack').onclick = () => show('games');
+  $('signOut').onclick = () => lock();
   window.addEventListener('session-expired', () => lock('Please sign in again.'));
 
   // Loaded last and not awaited, so the form works while the verses are still arriving.
