@@ -15,7 +15,8 @@ import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
 import { setupPeople } from './people.js';
 import { setupSettings } from './settings.js';
-import { addOwnNumber, ownNumbers, savedToken } from './store.js';
+import { createApi } from './picks-api.js';
+import { addOwnNumber, ownNumbers, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const labels = Object.fromEntries(STRATEGIES.map((s) => [s.id, s.label]));
@@ -551,6 +552,32 @@ function shareButton(numbers, date) {
   return share;
 }
 
+const picksApi = createApi();
+
+// Puts the line on the Picks board as the signed-in person's own pick for that draw.
+function saveButton(numbers, date) {
+  const wrap = el('span', undefined, 'save-pick');
+  const save = el('button', game.id === 'lottomax' ? 'Save as my line for the group' : 'Save as my pick');
+  save.type = 'button';
+  const info = el('span', '', 'small');
+  info.setAttribute('role', 'status');
+  save.onclick = async () => {
+    const me = savedPicksLogin();
+    if (!me) return (info.textContent = 'Please sign in again.');
+    save.disabled = true;
+    info.textContent = 'Saving\u2026';
+    try {
+      await picksApi.add(me.token, { game: game.id, date, numbers });
+      info.textContent = 'Saved. See and delete it in the Picks tab.';
+    } catch (error) {
+      info.textContent = error.by ? `${error.message} Pick a different line.` : error.message;
+      save.disabled = false;
+    }
+  };
+  wrap.append(save, ' ', info);
+  return wrap;
+}
+
 // Every number made with the auto button since sign-in, newest first.
 function drawOwnHistory() {
   const list = ownNumbers(game.id);
@@ -560,7 +587,7 @@ function drawOwnHistory() {
     el('p', 'They stay until you press Lock. Share any of them again.', 'small'),
     ...list.map((entry) => {
       const row = el('div', undefined, 'own-row');
-      row.append(el('strong', entry.line.join(' \u00b7 ')), el('span', `for ${longDate(entry.date)}`, 'small'), shareButton(entry.line, entry.date));
+      row.append(el('strong', entry.line.join(' \u00b7 ')), el('span', `for ${longDate(entry.date)}`, 'small'), shareButton(entry.line, entry.date), saveButton(entry.line, entry.date));
       return row;
     }),
   );
@@ -570,7 +597,7 @@ function lineBox(title, note, numbers, winning = [], top = false, shareDate = ''
   const box = el('div', undefined, `line-box${top ? ' top' : ''}`);
   box.append(el('strong', title), el('span', note, 'small'), hand(numbers, winning, true));
   if (shareDate) {
-    box.append(shareButton(numbers, shareDate));
+    box.append(shareButton(numbers, shareDate), ' ', saveButton(numbers, shareDate));
   }
   return box;
 }

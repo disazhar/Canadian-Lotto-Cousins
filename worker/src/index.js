@@ -78,10 +78,22 @@ async function login(env, request, now) {
   return { token, name: row.name, admin: Boolean(row.is_admin), mustChange: Boolean(row.must_change) };
 }
 
+async function claim(env, request, now) {
+  const data = await body(request);
+  const salt = needHex(data.salt, 32, 'The salt');
+  const key = needHex(data.key, 32, 'The password');
+  const row = await one(env.DB, "SELECT id, name, is_admin FROM cousins WHERE name = ? AND pw_hash = ''", String(data.name ?? ''));
+  if (!row) return refuse(409, 'That name already has a password. Sign in with it, or ask the admin to reset it.');
+  await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, must_change = 0, fails = 0, locked_until = 0 WHERE id = ?', salt, await sha256Hex(key), row.id);
+  const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
+  return { token, name: row.name, admin: Boolean(row.is_admin) };
+}
+
 async function saveCousin(env, data, now, { create, own = false }) {
   const name = cleanName(data.name);
-  const salt = needHex(data.salt, 32, 'The salt');
-  const hash = await sha256Hex(needHex(data.key, 32, 'The password'));
+  const fresh = !own && !data.key && !data.salt;
+  const salt = fresh ? '' : needHex(data.salt, 32, 'The salt');
+  const hash = fresh ? '' : await sha256Hex(needHex(data.key, 32, 'The password'));
   if (create) {
     if (await one(env.DB, 'SELECT id FROM cousins WHERE name = ?', name)) refuse(409, `${name} already exists.`);
     await run(env.DB, 'INSERT INTO cousins (name, salt, pw_hash, is_admin, must_change, created_at) VALUES (?, ?, ?, ?, 1, ?)', name, salt, hash, data.admin ? 1 : 0, now);
@@ -135,6 +147,9 @@ async function addPick(env, me, data, now) {
   if (kind === 'group') {
     needAdmin(me);
     if (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND kind = 'group'", game, date)) refuse(409, 'The group line is already set. Edit it instead.');
+  }
+  if (game === 'lottomax' && kind === 'extra' && (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", game, date, me.id))) {
+    refuse(409, 'You already have a line for this draw. Only one per person: edit or delete it to choose another.');
   }
   const mine = await one(env.DB, 'SELECT COUNT(*) AS n FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ?', game, date, me.id);
   if (mine.n >= MAX_PICKS) refuse(409, `You already have ${MAX_PICKS} picks for this draw.`);
@@ -203,9 +218,10 @@ async function route(request, env, now) {
   const method = request.method;
 
   if (method === 'GET' && path === '/names') {
-    return { cousins: (await all(env.DB, 'SELECT name, salt FROM cousins ORDER BY name')).map((r) => ({ name: r.name, salt: r.salt })) };
+    return { cousins: (await all(env.DB, 'SELECT name, salt, pw_hash FROM cousins ORDER BY name')).map((r) => ({ name: r.name, salt: r.salt, fresh: r.pw_hash === '' })) };
   }
   if (method === 'POST' && path === '/login') return login(env, request, now);
+  if (method === 'POST' && path === '/claim') return claim(env, request, now);
 
   const me = await who(request, env, now);
   if (method === 'GET' && path === '/board') return board(env, url, now);

@@ -147,6 +147,25 @@ test('admin adds, resets and removes cousins; anyone changes their own password'
   assert.equal((await call(env, 'DELETE', '/admin/cousins/Dana', null, amina)).status, 200);
 });
 
+test('a cousin added without a password claims the name once; Lotto Max allows one suggested line each', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  assert.equal((await call(env, 'POST', '/admin/cousins', { name: 'Zara', admin: true }, amina)).status, 200);
+  const listed = (await call(env, 'GET', '/names')).data.cousins.find((c) => c.name === 'Zara');
+  assert.equal(listed.fresh, true);
+  assert.equal((await call(env, 'POST', '/login', { name: 'Zara', key: key('1') })).status, 401);
+  const claimed = await call(env, 'POST', '/claim', { name: 'Zara', salt: 'ab'.repeat(16), key: key('2') });
+  assert.equal(claimed.status, 200);
+  assert.equal(claimed.data.admin, true);
+  assert.equal((await call(env, 'POST', '/claim', { name: 'Zara', salt: 'ab'.repeat(16), key: key('3') })).status, 409);
+  assert.equal((await signIn(env, 'Zara', '2')).mustChange, false);
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const one = { game: 'lottomax', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6, 7] };
+  assert.equal((await call(env, 'POST', '/picks', one, bilal)).status, 200);
+  const second = await call(env, 'POST', '/picks', { ...one, numbers: [8, 9, 10, 11, 12, 13, 14] }, bilal);
+  assert.equal(second.status, 409);
+});
+
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {
   const secret = 'test-secret';
   const token = await signToken({ sub: 1, exp: NOW + 1000 }, secret);

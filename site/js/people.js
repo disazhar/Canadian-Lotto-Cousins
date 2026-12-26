@@ -59,10 +59,10 @@ async function show() {
       row.append(node('strong', c.name), ' ', node('span', c.admin ? 'Admin' : 'Cousin', `status ${c.admin ? 'bought' : 'open'}`), ' ');
       row.append(
         button('Reset password', async () => {
-          const password = prompt(`New first password for ${c.name} (${MIN_PASSWORD} or more characters):`);
+          const password = prompt(`New first password for ${c.name} (${MIN_PASSWORD} or more characters). Leave it empty to let them choose at their next sign-in:`);
           if (password === null) return;
-          if (password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
-          await change(async () => api.resetCousin(me.token, { name: c.name, ...(await newSecret(password)) }), `${c.name}'s password was reset. They will choose a new one at their next sign-in.`);
+          if (password && password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
+          await change(async () => api.resetCousin(me.token, { name: c.name, ...(password ? await newSecret(password) : {}) }), `${c.name}'s password was reset. They will choose a new one at their next sign-in.`);
         }),
       );
       if (!self) {
@@ -83,14 +83,19 @@ export function setupPeople() {
     };
   }
   $('openSettings').addEventListener('click', () => document.body.dataset.role === 'admin' && show());
+  $('peopleBlank').onchange = () => ($('peoplePassRow').hidden = $('peopleBlank').checked);
   $('peopleAdd').onclick = async () => {
     const me = savedPicksLogin();
     const name = $('peopleName').value.trim();
+    const blank = $('peopleBlank').checked;
     const password = $('peoplePass').value;
+    const admin = $('peopleAdmin').checked;
     if (!name) return say('Type the cousin\u2019s name.');
-    if (password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
-    if (await change(async () => api.addCousin(me.token, { name, ...(await newSecret(password)) }), `${name} was added. They will choose their own password at first sign-in.`)) {
+    if (!blank && password.length < MIN_PASSWORD) return say(`The password needs ${MIN_PASSWORD} or more characters.`);
+    const done = `${name} was added${admin ? ' as an admin' : ''}. They choose their own password at first sign-in.`;
+    if (await change(async () => api.addCousin(me.token, { name, admin, ...(blank ? {} : await newSecret(password)) }), done)) {
       $('peopleName').value = $('peoplePass').value = '';
+      $('peopleAdmin').checked = false;
     }
   };
 }

@@ -18,15 +18,15 @@
     <p class="arabic big" lang="ar" dir="rtl">بِسْمِ اللَّهِ</p>
     <p>With best wishes, and may Allah bless you.</p>
     <form id="gateForm">
+      <label>Your name <select id="gateName"></select></label>
       <div id="passwordRow" hidden>
-        <label>Your name <select id="gateName"></select></label>
         <label>Your password <input id="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label class="inline"><input id="gateShow" type="checkbox"> Show what I type</label>
         <p id="gateCount" class="small" aria-live="polite"></p>
       </div>
       <div id="firstRow" hidden>
         <h3>Choose your own password</h3>
-        <p class="small">The admin gave you a first password. Pick one only you know (8 or more characters). You will use it from now on.</p>
+        <p id="firstNote" class="small">Pick a password only you know (8 or more characters). You will use it from now on.</p>
         <label>New password <input id="firstNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
         <label>Type it again <input id="firstAgain" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
       </div>
@@ -94,9 +94,11 @@
         <div id="peopleList"></div>
         <h4>Add a cousin</h4>
         <label>Name <input id="peopleName" type="text" maxlength="30" autocomplete="off"></label>
-        <label>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+        <label class="inline"><input id="peopleBlank" type="checkbox" checked> Leave the password empty: they choose their own at first sign-in</label>
+        <label id="peoplePassRow" hidden>First password (8 or more characters) <input id="peoplePass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+        <label class="inline"><input id="peopleAdmin" type="checkbox"> Give admin rights (Settings and admin tools)</label>
         <button id="peopleAdd" type="button">Add cousin</button>
-        <p class="small">Tell each cousin their first password yourself. The first time they sign in, the app asks them to choose their own password. Someone with admin rights sees Settings and the admin tools.</p>
+        <p class="small">With the password left empty, the cousin picks their name on the sign-in page and chooses a password the first time. Until they do, anyone could claim that name, so ask them to sign in soon. Admin rights can be changed later in the list above.</p>
       </div>
       <p id="peopleInfo" class="small" role="status"></p>
       </div>

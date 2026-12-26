@@ -19,6 +19,7 @@ export function createApi(base = PICKS_URL, fetchImpl = (...args) => fetch(...ar
   }
   return {
     names: () => call('GET', '/names'),
+    claim: (name, salt, key) => call('POST', '/claim', { body: { name, salt, key } }),
     login: (name, key) => call('POST', '/login', { body: { name, key } }),
     board: (token, game, date) => call('GET', `/board?game=${encodeURIComponent(game)}&date=${encodeURIComponent(date)}`, { token }),
     add: (token, body) => call('POST', '/picks', { token, body }),

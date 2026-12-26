@@ -93,6 +93,16 @@ export async function startGate(openGame) {
 
   const roleOf = (login) => (login.admin ? 'admin' : 'friend');
 
+  const isFresh = () => $('gateName').selectedOptions[0]?.dataset.fresh === '1';
+  // A name with no password yet shows the choose-a-password boxes instead of the password box.
+  const syncFresh = () => {
+    if (first) return;
+    const fresh = isFresh();
+    $('passwordRow').hidden = fresh;
+    $('firstRow').hidden = !fresh;
+    $('firstNote').textContent = fresh ? 'The admin has not given you a password. Choose one only you know (8 or more characters). You will use it from now on.' : '';
+  };
+
   const loadNames = async () => {
     try {
       const { cousins } = await api.names();
@@ -100,10 +110,12 @@ export async function startGate(openGame) {
         ...cousins.map((c) => {
           const option = new Option(c.name, c.name);
           option.dataset.salt = c.salt;
+          if (c.fresh) option.dataset.fresh = '1';
           return option;
         }),
       );
       if (!cousins.length) $('gateInfo').textContent = 'No names have been added yet. Ask the admin.';
+      syncFresh();
     } catch (error) {
       $('gateInfo').textContent = error.message;
     }
@@ -133,12 +145,18 @@ export async function startGate(openGame) {
     const password = $('firstNew').value;
     if (password.length < MIN_PASSWORD) return ($('gateInfo').textContent = `The password needs ${MIN_PASSWORD} or more characters.`);
     if (password !== $('firstAgain').value) return ($('gateInfo').textContent = 'The two passwords are not the same.');
-    await api.changePassword(first.token, { oldKey: first.oldKey, ...(await newSecret(password)) });
-    const login = { token: first.token, name: first.name, admin: first.admin };
+    let login;
+    if (first) {
+      await api.changePassword(first.token, { oldKey: first.oldKey, ...(await newSecret(password)) });
+      login = { token: first.token, name: first.name, admin: first.admin };
+    } else {
+      const secret = await newSecret(password);
+      const claimed = await api.claim($('gateName').value, secret.salt, secret.key);
+      login = { token: claimed.token, name: claimed.name, admin: claimed.admin };
+    }
     first = null;
     $('firstNew').value = $('firstAgain').value = '';
-    $('firstRow').hidden = true;
-    $('passwordRow').hidden = false;
+    $('gateName').disabled = false;
     finish(login);
   };
 
@@ -154,6 +172,8 @@ export async function startGate(openGame) {
     first = { token, name, admin, oldKey: key };
     $('passwordRow').hidden = true;
     $('firstRow').hidden = false;
+    $('firstNote').textContent = 'The admin gave you a first password. Choose one only you know (8 or more characters). You will use it from now on.';
+    $('gateName').disabled = true;
     $('gateInfo').textContent = `Welcome, ${name}. Choose your own password to continue.`;
   };
 
@@ -163,7 +183,7 @@ export async function startGate(openGame) {
     checking = true;
     try {
       $('gateInfo').textContent = 'Checking\u2026';
-      await (first ? chooseOwn() : signIn());
+      await (first || isFresh() ? chooseOwn() : signIn());
     } catch (error) {
       $('gateInfo').textContent = error.message;
       if (!first) loadNames();
@@ -171,6 +191,7 @@ export async function startGate(openGame) {
       checking = false;
     }
   };
+  $('gateName').onchange = syncFresh;
   $('gateShow').onchange = () => ($('password').type = $('gateShow').checked ? 'text' : 'password');
   $('password').oninput = () => ($('gateCount').textContent = `${$('password').value.length} characters typed`);
   loadNames();
@@ -189,8 +210,7 @@ export async function startGate(openGame) {
     clearOwnNumbers();
     forgetPicksLogin();
     first = null;
-    $('firstRow').hidden = true;
-    $('passwordRow').hidden = false;
+    $('gateName').disabled = false;
     show('gate');
     $('gateInfo').textContent = message;
     loadNames();
