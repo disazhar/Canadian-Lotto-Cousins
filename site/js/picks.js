@@ -5,7 +5,7 @@ import { nextDraw } from './engine.js';
 import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
-import { extraChecks } from './prizes.js';
+import { extraChecks, prizeClass } from './prizes.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -58,7 +58,9 @@ function pickRow(pick, view, me, lotto) {
   head.append(node('strong', title));
   head.append(' ', node('span', STATUS[pick.status], `status ${pick.status}`));
   const actions = node('p', undefined, 'pick-actions');
-  if (!view.locked && (pick.name === me.name || me.admin)) {
+  const frozen = pick.status === 'bought' && !me.buyer;
+  if (frozen && (pick.name === me.name || me.admin)) actions.append(node('span', 'Bought, so it is locked.', 'small'));
+  if (!view.locked && !frozen && (pick.name === me.name || me.admin)) {
     const edit = node('button', 'Edit');
     edit.type = 'button';
     edit.onclick = () => {
@@ -78,9 +80,9 @@ function pickRow(pick, view, me, lotto) {
   if (lotto && pick.kind === 'extra') {
     const voters = pick.voters ?? [];
     const total = 1 + voters.length;
-    head.append(' ', node('span', `\u{1F44D} ${total}`, 'votes'));
-    const people = [pick.name, ...voters].join(', ');
-    card.append(node('p', `${total} cousin${total === 1 ? ' wants' : 's want'} this line: ${people}.`, 'small'));
+    const [badge, detail] = voteControls(pick);
+    head.append(' ', badge);
+    card.append(detail);
     const ownLine = view.picks.some((p) => p.kind === 'extra' && p.name === me.name);
     if (!view.locked && pick.name !== me.name) {
       if (voters.includes(me.name)) {
@@ -178,7 +180,8 @@ export async function showResult(me, day, box = $('boardResult')) {
       const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : `Suggested by ${e.name}`) : e.name;
       const line = node('p', undefined, 'pick-head');
       line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
-      const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ${prizeText(e.prize)}` : 'Not on the ticket: it was not marked bought, so it does not count.', 'small');
+      const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ` : 'Not on the ticket: it was not marked bought, so it does not count. ', 'small');
+      result.append(node('span', `${e.counted ? '' : 'Would have won: '}${prizeText(e.prize)}`, `win ${prizeClass(e.prize)}`));
       card.append(line, result);
       if (game.id === 'lottomax') {
         for (const x of extraChecks(e.numbers, draw)) {
@@ -257,12 +260,48 @@ async function act(work, done) {
   }
 }
 
+// Pressing the vote count shows who wants the line.
+export function voteControls(pick) {
+  const voters = pick.voters ?? [];
+  const total = 1 + voters.length;
+  const button = node('button', `\u{1F44D} ${total}`, 'votes');
+  button.type = 'button';
+  const detail = node('p', `Wanted by ${[pick.name, ...voters].join(', ')}.`, 'small');
+  detail.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+  button.onclick = () => {
+    detail.hidden = !detail.hidden;
+    button.setAttribute('aria-expanded', String(!detail.hidden));
+  };
+  return [button, detail];
+}
+
+// Ontario 49: someone who already has a line for this draw is asked before another ticket is added.
+export async function decideAdd(me, gameId, day) {
+  if (gameId !== 'on49') return { action: 'add' };
+  const mine = (await api.board(me.token, gameId, day)).picks.filter((p) => p.name === me.name);
+  if (!mine.length) return { action: 'add' };
+  const bought = mine.filter((p) => p.status === 'bought').length;
+  const waiting = mine.length - bought;
+  const have = [bought ? `${bought} bought` : '', waiting ? `${waiting} waiting` : ''].filter(Boolean).join(' and ');
+  if (confirm(`You already have ${mine.length} line${mine.length === 1 ? '' : 's'} for this draw (${have}). Do you want to buy one more ticket?`)) return { action: 'add' };
+  const open = mine.find((p) => p.status !== 'bought');
+  if (open && confirm('Replace your waiting line with this one instead?')) return { action: 'replace', id: open.id };
+  return { action: 'cancel' };
+}
+
 async function save() {
   const me = savedPicksLogin();
   const numbers = boxes.line();
-  const worked = editing
-    ? await act(() => api.edit(me.token, editing, numbers), 'Pick changed.')
-    : await act(() => api.add(me.token, { game: game.id, date, numbers, ...($('boardGroup').checked ? { kind: 'group' } : {}) }), 'Pick saved.');
+  let worked;
+  if (editing) worked = await act(() => api.edit(me.token, editing, numbers), 'Pick changed.');
+  else {
+    const choice = await decideAdd(me, game.id, date).catch(() => ({ action: 'add' }));
+    if (choice.action === 'cancel') return say('Not saved.');
+    worked = choice.action === 'replace'
+      ? await act(() => api.edit(me.token, choice.id, numbers), 'Your waiting line was replaced.')
+      : await act(() => api.add(me.token, { game: game.id, date, numbers, ...($('boardGroup').checked ? { kind: 'group' } : {}) }), 'Pick saved.');
+  }
   if (worked) resetForm();
 }
 

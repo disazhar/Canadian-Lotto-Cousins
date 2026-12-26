@@ -7,8 +7,8 @@ import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
 import { createBoxes } from './numberboxes.js';
-import { openPicks, resetPicks, setPicksDraws, setupPicks } from './picks.js';
-import { openBuying, refreshBuyTab, resetBuying } from './buying.js';
+import { decideAdd, openPicks, resetPicks, setPicksDraws, setupPicks } from './picks.js';
+import { openBuyPage, setupBuying } from './buying.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
@@ -17,7 +17,7 @@ import { setupExtras } from './extras.js';
 import { setupPeople } from './people.js';
 import { setupSettings } from './settings.js';
 import { createApi } from './picks-api.js';
-import { describePrize, prizeFor, totalPrizes } from './prizes.js';
+import { describePrize, prizeClass, prizeFor, totalPrizes } from './prizes.js';
 import { addOwnNumber, ownNumbers, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -190,7 +190,7 @@ function setupReplay(steps) {
       hand(step.line, step.draw.numbers, true),
       el('p', `Winning numbers (bonus ${step.draw.bonus})`),
       hand(step.draw.numbers, step.line, true),
-      el('p', `Would have won: ${wonText(step.line, step.draw)}`),
+      wonLine('Would have won:', step.line, step.draw),
       el('p', `Matched ${step.matched.length} of ${PICK}. Average so far: ${(total / index).toFixed(2)} (chance is ${chanceHits().toFixed(2)}).`),
       el('p', `Winning combination #${fmt(rank(step.draw.numbers))}.`),
       el('p', `Weight went up: ${up || 'none'}. Went down: ${down || 'none'}.`, 'small'),
@@ -396,6 +396,18 @@ function extraPrizes(draw, line) {
 
 const wonText = (line, draw) => describePrize(prizeFor(game.id, line, draw.numbers, draw.bonus));
 
+// The prize as a coloured pill, so a win stands out at a glance.
+function wonNode(line, draw) {
+  const prize = prizeFor(game.id, line, draw.numbers, draw.bonus);
+  return el('span', describePrize(prize), `win ${prizeClass(prize)}`);
+}
+
+function wonLine(prefix, line, draw) {
+  const p = el('p', `${prefix} `);
+  p.append(wonNode(line, draw));
+  return p;
+}
+
 function totalText(lines, draw) {
   const t = totalPrizes(game.id, lines, draw);
   const parts = [];
@@ -470,7 +482,7 @@ function setupCheck(draws) {
     $('checkOut').replaceChildren(
       el('h3', `Your line: ${matches(line, draw.numbers).length} of ${PICK}${line.includes(draw.bonus) ? ' plus the bonus' : ''}`),
       hand(line, draw.numbers, true),
-      el('p', `It would have won: ${wonText(line, draw)}`),
+      wonLine('It would have won:', line, draw),
       ...extraPrizes(draw, line).map((text) => el('p', text)),
     );
   };
@@ -502,7 +514,7 @@ function renderCheck() {
       const count = matches(past.line, draw.numbers).length;
       const wins = extraPrizes(draw, past.line).filter((text) => text.includes(`all ${PICK} match`));
       const detail = past.detail ? `${past.detail}. ` : '';
-      return lineBox(name, `${detail}Matched ${count} of ${PICK}. Would have won: ${wonText(past.line, draw)}. ${wins.join(' ')}`, past.line, draw.numbers);
+      return lineBox(name, `${detail}Matched ${count} of ${PICK}. ${wins.join(' ')}`, past.line, draw.numbers, false, '', wonNode(past.line, draw));
     }),
     ...(then.length <= 1 ? [el('p', 'Rule lines start once there are 20 earlier draws.', 'small')] : []),
   );
@@ -583,8 +595,19 @@ function saveButton(numbers, date) {
     save.disabled = true;
     info.textContent = 'Saving\u2026';
     try {
-      await picksApi.add(me.token, { game: game.id, date, numbers });
-      info.textContent = 'Saved. See and delete it in the Picks tab.';
+      const choice = await decideAdd(me, game.id, date);
+      if (choice.action === 'cancel') {
+        info.textContent = 'Not saved.';
+        save.disabled = false;
+        return;
+      }
+      if (choice.action === 'replace') {
+        await picksApi.edit(me.token, choice.id, numbers);
+        info.textContent = 'Replaced your waiting line. See it in the Picks tab.';
+      } else {
+        const result = await picksApi.add(me.token, { game: game.id, date, numbers });
+        info.textContent = result.voted ? 'Someone suggested this line already: your vote was counted.' : 'Saved. See and delete it in the Picks tab.';
+      }
     } catch (error) {
       info.textContent = error.by ? `${error.message} Pick a different line.` : error.message;
       save.disabled = false;
@@ -609,9 +632,9 @@ function drawOwnHistory() {
   );
 }
 
-function lineBox(title, note, numbers, winning = [], top = false, shareDate = '') {
+function lineBox(title, note, numbers, winning = [], top = false, shareDate = '', badge = null) {
   const box = el('div', undefined, `line-box${top ? ' top' : ''}`);
-  box.append(el('strong', title), el('span', note, 'small'), hand(numbers, winning, true));
+  box.append(el('strong', title), el('span', note, 'small'), ...(badge ? [badge] : []), hand(numbers, winning, true));
   if (shareDate) {
     box.append(shareButton(numbers, shareDate), ' ', saveButton(numbers, shareDate));
   }
@@ -726,7 +749,6 @@ $('tabs').addEventListener('click', (event) => {
   $('tooltip').hidden = true;
   if (tab === 'check' || tab === 'about') openCheck();
   if (tab === 'board') openPicks();
-  if (tab === 'buy') openBuying();
 });
 
 function describeGame() {
@@ -740,8 +762,6 @@ function describeGame() {
   $('sourceLink').href = `https://lotteryexplorer.com/en/${game.id === 'on49' ? 'ontario49' : 'lottomax'}/winning-numbers/`;
   $('extras').hidden = !game.extras;
   resetPicks();
-  resetBuying();
-  refreshBuyTab();
 }
 
 // Every line that existed before a draw, for checking a screenshot against it.
@@ -788,6 +808,7 @@ async function reload() {
 const extrasPanel = setupExtras({ linesFor, reload });
 setupSettings();
 setupPeople();
+setupBuying({ loadDraws });
 startGate(openGame);
 startClock();
 setupPicks();

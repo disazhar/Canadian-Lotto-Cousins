@@ -11,8 +11,9 @@ const LAST_NAME = 'luckyCousins.lastName';
 const BISMILLAH = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3';
 
 function show(id) {
-  for (const name of ['gate', 'splash', 'games', 'settingsPage', 'app']) $(name).hidden = name !== id;
+  for (const name of ['gate', 'splash', 'games', 'settingsPage', 'buyPage', 'app']) $(name).hidden = name !== id;
   window.scrollTo(0, 0);
+  if (id === 'games') window.dispatchEvent(new Event('games-shown'));
 }
 
 function applyRole(role) {
@@ -222,7 +223,11 @@ export async function startGate(openGame) {
     loadNames();
     restart();
   };
-  $('lock').onclick = () => lock();
+  $('openBuying').onclick = () => {
+    show('buyPage');
+    window.dispatchEvent(new Event('buy-page-opened'));
+  };
+  $('buyBack').onclick = () => show('games');
   window.addEventListener('session-expired', () => lock('Please sign in again.'));
 
   // Loaded last and not awaited, so the form works while the verses are still arriving.

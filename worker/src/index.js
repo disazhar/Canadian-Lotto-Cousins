@@ -196,6 +196,7 @@ async function ownPick(env, me, id, now) {
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
   if (row.cousin_id !== me.id && !me.admin) refuse(403, 'That pick belongs to someone else.');
+  if (row.status === 'bought' && !me.buyer) refuse(409, 'This line is already bought, so it cannot be changed or deleted.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   return row;
 }

@@ -89,3 +89,12 @@ export function extraChecks(line, draw) {
     return { field, name, entered: true, best: Math.max(...counts), wins, cash: wins * info.cash, lines: lines.length };
   });
 }
+
+// Which colour a prize is shown in: none (grey), free (blue), cash (green), big (gold: $100 or more, or a pool prize), jackpot (purple).
+export function prizeClass(prize) {
+  if (prize.kind === 'none') return 'none';
+  if (prize.kind === 'jackpot') return 'jackpot';
+  if (prize.kind === 'free') return 'free';
+  if (prize.kind === 'pool' || (prize.cash ?? 0) >= 100) return 'big';
+  return 'cash';
+}

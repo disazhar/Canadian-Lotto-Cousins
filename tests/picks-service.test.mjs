@@ -112,7 +112,10 @@ test('Lotto Max: the admin sets one group line, anyone suggests extras, the admi
   const view = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data;
   assert.deepEqual(view.shares, ['Amina', 'Chen']);
   assert.deepEqual(view.picks.map((p) => [p.kind, p.name, p.status]), [['group', 'Amina', 'open'], ['extra', 'Bilal', 'bought']]);
-  assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, bilal)).status, 200);
+  // A bought line is locked for everyone but the buyer.
+  assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, bilal)).status, 409);
+  assert.equal((await call(env, 'DELETE', `/picks/${mine.data.id}`, null, bilal)).status, 409);
+  assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, amina)).status, 200);
   assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.picks[1].status, 'open'); // an edit needs finalizing again
   assert.equal((await call(env, 'POST', '/shares', { date: LM_DATE, names: null }, amina)).data.shares, null);
   assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.shares, null);
