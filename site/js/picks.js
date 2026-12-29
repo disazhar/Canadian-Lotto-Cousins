@@ -187,7 +187,8 @@ function drawTie(view, me) {
         box.append(node('strong', `Option ${i + 1}`), ' ', chips(result.line), node('ul', undefined, 'small'));
         box.lastChild.append(...explain(result).map((text) => node('li', text)));
         box.insertBefore(comboNote(result.line), box.lastChild);
-        const how = node('details');
+        const how = node('details', undefined, 'how');
+        how.open = true;
         how.append(node('summary', 'How was this line worked out?'), node('ol', undefined, 'small'));
         how.lastChild.append(...working(result).map((text) => node('li', text)));
         box.append(how);

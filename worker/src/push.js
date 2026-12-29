@@ -44,7 +44,7 @@ async function vapid(endpoint, env, now) {
 }
 
 // Sends one message to the stored subscriptions; subscriptions the push service says are gone are deleted.
-export async function pushTo(env, subs, message, now) {
+export async function pushTo(env, subs, message, now, report = []) {
   if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC || !subs.length) return 0;
   const text = JSON.stringify(message);
   let sent = 0;
@@ -56,9 +56,11 @@ export async function pushTo(env, subs, message, now) {
           headers: { Authorization: await vapid(sub.endpoint, env, now), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
           body: await encryptPayload(text, sub.p256dh, sub.auth),
         });
+        report.push(response.status);
         if (response.ok) sent++;
         else if (response.status === 404 || response.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE id = ?').bind(sub.id).run();
-      } catch {
+      } catch (error) {
+        report.push(String(error.message ?? error).slice(0, 80));
         // one unreachable device must not stop the others
       }
     }),

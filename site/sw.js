@@ -13,7 +13,7 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
-      if (windows.some((w) => w.visibilityState === 'visible')) return;
+      if (!data.force && windows.some((w) => w.visibilityState === 'visible')) return;
       return self.registration.showNotification(data.title || 'Lucky Cousins', {
         body: data.body || 'Something new happened.',
         icon: 'icons/icon-192.png',

@@ -417,8 +417,10 @@ async function route(request, env, now) {
     return { ok: true };
   }
   if (method === 'POST' && path === '/push/test') {
-    const sent = await pushTo(env, await pushSubs(env, 'WHERE cousin_id = ?', me.id), { title: 'Lucky Cousins', body: 'Phone alerts are working.', game: 'lottomax' }, now);
-    return { sent };
+    const report = [];
+    const subs = await pushSubs(env, 'WHERE cousin_id = ?', me.id);
+    const sent = await pushTo(env, subs, { title: 'Lucky Cousins', body: 'Phone alerts are working.', game: 'lottomax', force: true }, now, report);
+    return { sent, devices: subs.length, report };
   }
   if (method === 'GET' && path === '/presence') {
     const rows = await all(env.DB, 'SELECT name, last_seen FROM cousins ORDER BY name');

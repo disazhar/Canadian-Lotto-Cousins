@@ -175,3 +175,8 @@ button.link { background: none; border: 0; padding: .2rem .4rem; color: #fff; te
 #whoRight li { flex-direction: row-reverse; text-align: right; }
 .who li { font-size: .78rem; overflow-wrap: normal; gap: .3rem; }
 .who li::before { width: .7rem; height: .7rem; }
+
+.how { margin-top: .5rem; padding: .5rem .7rem; border: 1px solid #b9c7d6; border-radius: .5rem; background: #f4f8fc; color: #12202e; }
+.how summary { font-weight: 700; cursor: pointer; }
+.how ol { margin: .4rem 0 0; padding-left: 1.2rem; }
+.how li { margin-bottom: .35rem; }

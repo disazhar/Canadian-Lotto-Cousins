@@ -253,8 +253,10 @@ export function setupNotify() {
   };
   $('activityTest').onclick = async () => {
     const me = savedPicksLogin();
-    const { sent } = await api.pushTest(me.token).catch(() => ({ sent: 0 }));
-    $('activityAlertNote').textContent = sent ? 'A test alert was sent. It should appear in a moment (close the app first to see it as a phone alert).' : 'The test alert could not be sent. Try turning alerts off and on again.';
+    const result = await api.pushTest(me.token).catch((error) => ({ error: error.message }));
+    $('activityAlertNote').textContent = result.sent
+      ? 'A test alert was sent to this phone. It should appear at the top of the screen in a moment.'
+      : result.error ? `The test failed: ${result.error}` : result.devices ? `The test could not be delivered (reply: ${result.report.join(', ')}). Turn alerts off in the browser settings, then on again here.` : 'No device of yours is registered. Press Turn on alerts first.';
   };
   const start = () => {
     clearInterval(timer);
