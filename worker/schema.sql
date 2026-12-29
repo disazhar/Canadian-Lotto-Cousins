@@ -55,3 +55,7 @@ CREATE TABLE IF NOT EXISTS push_subs (
   auth TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_keys (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);

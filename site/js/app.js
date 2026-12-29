@@ -13,6 +13,7 @@ import { openBuyPage, setupBuying } from './buying.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
 import { runWorkflow } from './github.js';
+import { proxyFetch } from './proxy.js';
 import { startGate } from './gate.js';
 import { setupExtras } from './extras.js';
 import { setupPeople } from './people.js';
@@ -708,12 +709,13 @@ $('update').onclick = async () => {
   $('update').disabled = true;
   $('updateInfo').textContent = 'Checking…';
   try {
-    const token = savedToken();
+    const login = savedPicksLogin();
+    const token = savedToken() || (login && (login.admin || login.buyer) ? 'shared' : '');
     let failure = '';
     if (token) {
       $('updateInfo').textContent = 'Fetching new results. This takes about a minute…';
       // Even if the run fails, reload: the result may already be saved.
-      await runWorkflow(token).catch((error) => (failure = error.message));
+      await runWorkflow(token, {}, token === 'shared' ? { fetchImpl: proxyFetch(login.token, 'github') } : {}).catch((error) => (failure = error.message));
     }
     const playing = game.id;
     const draws = await loadDraws();

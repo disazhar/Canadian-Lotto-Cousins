@@ -185,7 +185,7 @@ test('only the buyer, set by an admin, can mark lines bought, in both games', as
   assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, chen)).status, 403);
   assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'bought' }, bilal)).status, 200);
   await call(env, 'POST', '/admin/cousins/buyer', { name: 'Amina', buyer: false }, amina);
-  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'open' }, amina)).status, 403);
+  assert.equal((await call(env, 'POST', `/picks/${lm.data.id}/status`, { status: 'open' }, amina)).status, 200); // an admin can always buy, tag or not
 });
 
 test('suggesting a line someone else suggested adds a vote; one line choice per person', async () => {
@@ -284,4 +284,35 @@ test('tokens cannot be forged or used after they expire; only listed websites ma
   assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://example.test');
   const other = await handle(new Request('https://x.test/names', { headers: { Origin: 'https://evil.test' } }), env, NOW);
   assert.equal(other.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('the buyer uses the admin\'s shared keys through the service without ever seeing them', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  await call(env, 'POST', '/admin/cousins/buyer', { name: 'Bilal', buyer: true }, amina);
+  const gemini = { url: 'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent', body: '{}' };
+  assert.equal((await call(env, 'POST', '/proxy/gemini', gemini, bilal)).status, 409); // nothing shared yet
+  assert.equal((await call(env, 'POST', '/admin/keys', { gemini: 'AIza-secret-key-123', github: 'github_pat_secret_456' }, bilal)).status, 403);
+  assert.equal((await call(env, 'POST', '/admin/keys', { gemini: 'AIza-secret-key-123', github: 'github_pat_secret_456' }, amina)).status, 200);
+  assert.deepEqual((await call(env, 'GET', '/keys/status', null, bilal)).data, { gemini: true, github: true });
+  assert.equal((await call(env, 'GET', '/keys/status', null, chen)).status, 403);
+  assert.equal((await call(env, 'POST', '/proxy/gemini', gemini, chen)).status, 403);
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (seen.push({ url, init }), new Response('{"ok":true}', { status: 200 }));
+  try {
+    const reply = await call(env, 'POST', '/proxy/gemini', gemini, bilal);
+    assert.deepEqual(reply.data, { status: 200, body: '{"ok":true}' });
+    assert.equal(seen[0].init.headers['x-goog-api-key'], 'AIza-secret-key-123');
+    assert.equal((await call(env, 'POST', '/proxy/gemini', { ...gemini, url: 'https://evil.test/' }, bilal)).status, 400);
+    const run = { method: 'POST', path: '/repos/disazhar/Canadian-Lotto-Cousins/actions/workflows/update-and-deploy.yml/dispatches', body: '{"ref":"main"}' };
+    assert.equal((await call(env, 'POST', '/proxy/github', run, bilal)).data.status, 200);
+    assert.equal(seen[1].init.headers.Authorization, 'Bearer github_pat_secret_456');
+    assert.equal((await call(env, 'POST', '/proxy/github', { ...run, path: '/user' }, bilal)).status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(JSON.stringify((await call(env, 'GET', '/keys/status', null, bilal)).data).includes('secret'), false);
 });

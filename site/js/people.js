@@ -57,7 +57,7 @@ async function show() {
       const self = c.name.toLowerCase() === me.name.toLowerCase();
       const row = node('p', undefined, 'pick-actions');
       row.append(node('strong', c.name), ' ', node('span', c.admin ? 'Admin' : 'Cousin', `status ${c.admin ? 'admin' : 'cousin'}`), ' ');
-      if (c.buyer) row.append(node('span', 'Buyer', 'status buyer'), ' ');
+      if (c.buyer && !c.admin) row.append(node('span', 'Buyer', 'status buyer'), ' ');
       row.append(
         button('Reset password', async () => {
           const password = prompt(`New first password for ${c.name} (${MIN_PASSWORD} or more characters). Leave it empty to let them choose at their next sign-in:`);
@@ -66,7 +66,7 @@ async function show() {
           await change(async () => api.resetCousin(me.token, { name: c.name, ...(password ? await newSecret(password) : {}) }), `${c.name}'s password was reset. They will choose a new one at their next sign-in.`);
         }),
       );
-      row.append(button(c.buyer ? 'Stop being the buyer' : 'Make buyer', () => change(() => api.setBuyer(me.token, c.name, !c.buyer), c.buyer ? `${c.name} is no longer the buyer.` : `${c.name} is now the buyer and can mark lines bought.`)), ' ');
+      if (!c.admin) row.append(button(c.buyer ? 'Stop being the buyer' : 'Make buyer', () => change(() => api.setBuyer(me.token, c.name, !c.buyer), c.buyer ? `${c.name} is no longer the buyer.` : `${c.name} is now the buyer and can mark lines bought.`)), ' ');
       if (!self) {
         row.append(' ', button(c.admin ? 'Remove admin rights' : 'Make admin', () => change(() => api.setRole(me.token, c.name, !c.admin), c.admin ? `${c.name} is no longer an admin.` : `${c.name} is now an admin.`)));
         row.append(' ', button('Remove', () => confirm(`Remove ${c.name} and all their picks?`) && change(() => api.removeCousin(me.token, c.name), `${c.name} was removed.`)));

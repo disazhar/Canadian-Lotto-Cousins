@@ -1,5 +1,6 @@
 // Picks service for the cousins: sign-in, picks, Lotto Max finalizing and shares. Runs on Cloudflare Workers with D1.
 import { GAMES } from '../../site/js/game.js';
+import { openKey, sealKey } from './keys.js';
 import { pushTo } from './push.js';
 import { checkDrawDate, cleanName, cleanNumbers, cutoff, readToken, sameText, sha256Hex, signToken, torontoDate } from './logic.js';
 
@@ -58,7 +59,7 @@ async function who(request, env, now) {
   if (!me) return refuse(401, 'Please sign in again.');
   // Any request from a signed-in app counts as "online"; written at most every 20 seconds.
   if (now - me.last_seen > 20000) await run(env.DB, 'UPDATE cousins SET last_seen = ? WHERE id = ?', now, me.id);
-  return { id: me.id, name: me.name, admin: Boolean(me.is_admin), buyer: Boolean(me.is_buyer) };
+  return { id: me.id, name: me.name, admin: Boolean(me.is_admin), buyer: Boolean(me.is_buyer || me.is_admin) };
 }
 
 const needAdmin = (me) => {
@@ -78,7 +79,7 @@ async function login(env, request, now) {
   }
   await run(env.DB, 'UPDATE cousins SET fails = 0, locked_until = 0 WHERE id = ?', row.id);
   const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
-  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer), mustChange: Boolean(row.must_change) };
+  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer || row.is_admin), mustChange: Boolean(row.must_change) };
 }
 
 async function claim(env, request, now) {
@@ -89,7 +90,7 @@ async function claim(env, request, now) {
   if (!row) return refuse(409, 'That name already has a password. Sign in with it, or ask the admin to reset it.');
   await run(env.DB, 'UPDATE cousins SET salt = ?, pw_hash = ?, must_change = 0, fails = 0, locked_until = 0 WHERE id = ?', salt, await sha256Hex(key), row.id);
   const token = await signToken({ sub: row.id, exp: now + TOKEN_DAYS * 86400000 }, env.TOKEN_SECRET);
-  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer) };
+  return { token, name: row.name, admin: Boolean(row.is_admin), buyer: Boolean(row.is_buyer || row.is_admin) };
 }
 
 async function saveCousin(env, data, now, { create, own = false }) {
@@ -191,6 +192,30 @@ async function note(env, me, game, date, text, now) {
     const body = `${me.name} ${text} (${GAMES[game].name}, ${shortDate(date)})`;
     await pushTo(env, await pushSubs(env, 'WHERE cousin_id != ?', me.id), { title: 'Lucky Cousins', body, game }, now);
   }
+}
+
+// The admin's saved keys used on the buyer's behalf: only Google's Gemini models and this repository's workflow runs are reachable.
+async function proxy(env, me, kind, data) {
+  if (!me.admin && !me.buyer) refuse(403, 'Only the admin or the buyer can do that.');
+  const row = await one(env.DB, 'SELECT value FROM app_keys WHERE name = ?', kind);
+  if (!row) refuse(409, `The admin has not shared the ${kind === 'gemini' ? 'Gemini key' : 'GitHub token'} yet. Ask them to press "Share my saved keys with the buyer" in Settings.`);
+  const key = await openKey(env.TOKEN_SECRET, row.value);
+  let reply;
+  if (kind === 'gemini') {
+    const url = String(data.url ?? '');
+    if (!url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/')) refuse(400, 'That address is not allowed.');
+    reply = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: String(data.body ?? '') });
+  } else {
+    const method = data.method === 'POST' ? 'POST' : 'GET';
+    const path = String(data.path ?? '');
+    if (!/^\/repos\/disazhar\/Canadian-Lotto-Cousins\/actions\/[A-Za-z0-9_.\/?=&-]*$/.test(path)) refuse(400, 'That address is not allowed.');
+    reply = await fetch(`https://api.github.com${path}`, {
+      method,
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${key}`, 'User-Agent': 'lucky-cousins-picks', 'Content-Type': 'application/json' },
+      ...(method === 'POST' ? { body: String(data.body ?? '{}') } : {}),
+    });
+  }
+  return { status: reply.status, body: await reply.text() };
 }
 
 const nextDate = (game, now) => {
@@ -403,6 +428,23 @@ async function route(request, env, now) {
     const seen = new Set();
     return { lines: rows.filter((r) => !seen.has(r.numbers) && seen.add(r.numbers)).map((r) => ({ date: r.draw_date, numbers: parseLine(r.numbers) })) };
   }
+  if (method === 'POST' && path === '/admin/keys') {
+    needAdmin(me);
+    const data = await body(request);
+    for (const [field, name] of [['gemini', 'gemini'], ['github', 'github']]) {
+      if (data[field] === undefined) continue;
+      const value = String(data[field]).trim();
+      if (value.length < 10 || value.length > 400 || /\s/.test(value)) refuse(400, `That ${name} key does not look right.`);
+      await run(env.DB, 'INSERT INTO app_keys (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value', name, await sealKey(env.TOKEN_SECRET, value));
+    }
+    return { ok: true };
+  }
+  if (method === 'GET' && path === '/keys/status') {
+    if (!me.admin && !me.buyer) refuse(403, 'Only the admin or the buyer can do that.');
+    const have = (await all(env.DB, 'SELECT name FROM app_keys')).map((r) => r.name);
+    return { gemini: have.includes('gemini'), github: have.includes('github') };
+  }
+  if (method === 'POST' && (path === '/proxy/gemini' || path === '/proxy/github')) return proxy(env, me, path.slice(7), await body(request));
   if (method === 'GET' && path === '/push/key') return { key: env.VAPID_PUBLIC ?? null };
   if (method === 'POST' && path === '/push/subscribe') {
     const data = await body(request);
@@ -423,8 +465,8 @@ async function route(request, env, now) {
     return { sent, devices: subs.length, report };
   }
   if (method === 'GET' && path === '/presence') {
-    const rows = await all(env.DB, 'SELECT name, last_seen FROM cousins ORDER BY name');
-    return { cousins: rows.map((r) => ({ name: r.name, online: now - r.last_seen < 45000 })) };
+    const rows = await all(env.DB, 'SELECT name, last_seen, is_admin, is_buyer FROM cousins ORDER BY name');
+    return { cousins: rows.map((r) => ({ name: r.name, online: now - r.last_seen < 45000, role: r.is_admin ? 'admin' : r.is_buyer ? 'buyer' : 'cousin' })) };
   }
   if (method === 'POST' && path === '/signout') {
     await run(env.DB, 'UPDATE cousins SET last_seen = 0 WHERE id = ?', me.id);

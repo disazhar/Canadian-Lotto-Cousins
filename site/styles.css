@@ -180,3 +180,7 @@ button.link { background: none; border: 0; padding: .2rem .4rem; color: #fff; te
 .how summary { font-weight: 700; cursor: pointer; }
 .how ol { margin: .4rem 0 0; padding-left: 1.2rem; }
 .how li { margin-bottom: .35rem; }
+
+.who-text { display: grid; line-height: 1.15; }
+.who-tag { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--gold, #ffd166); }
+.who-tag.buyer { color: #9ad7ff; }

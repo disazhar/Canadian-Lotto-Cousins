@@ -4,7 +4,8 @@ import { runWorkflow } from './github.js';
 import { matches } from './engine.js';
 import { game } from './game.js';
 import { createApi } from './picks-api.js';
-import { saveGeminiKey, saveToken, savedGeminiKey, savedPicksLogin, savedToken } from './store.js';
+import { proxyFetch } from './proxy.js';
+import { savedGeminiKey, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => ($('extraInfo').textContent = text);
@@ -59,25 +60,7 @@ function drawList(kind) {
 }
 
 // `linesFor(date)` gives every line that existed before that draw; `reload` refreshes the page data.
-function setupKeyBox() {
-  const draw = () => {
-    $('xKeyInfo').textContent = `Gemini key: ${savedGeminiKey() ? 'saved' : 'not saved'}. GitHub token: ${savedToken() ? 'saved' : 'not saved'}.`;
-  };
-  $('xKeySave').onclick = () => {
-    const gemini = $('xGemini').value.trim();
-    const token = $('xToken').value.trim();
-    if (gemini) saveGeminiKey(gemini);
-    if (token) saveToken(token);
-    $('xGemini').value = $('xToken').value = '';
-    draw();
-    window.dispatchEvent(new Event('keys-changed'));
-  };
-  window.addEventListener('keys-changed', draw);
-  draw();
-}
-
 export function setupExtras({ linesFor, reload }) {
-  setupKeyBox();
   const busy = (on) => {
     for (const kind of KINDS) part('read', kind).disabled = on;
     $('saveExtra').disabled = on;
@@ -94,7 +77,8 @@ export function setupExtras({ linesFor, reload }) {
 
     part('read', kind).onclick = async () => {
       const key = savedGeminiKey();
-      if (!key) return say('Save your Gemini key under "Keys on this device" first.');
+      const login = savedPicksLogin();
+      if (!key && !login) return say('Sign in again first.');
       if (!kind.files.length) return say(`Choose ${kind.name} screenshots first.`);
       const playing = game.id;
       const queue = [...kind.files];
@@ -104,7 +88,7 @@ export function setupExtras({ linesFor, reload }) {
       try {
         for (const [i, file] of queue.entries()) {
           say(`Reading ${kind.name} screenshot ${i + 1} of ${queue.length}\u2026`);
-          const result = await readLines(key, await toImage(file), game);
+          const result = await (key ? readLines(key, await toImage(file), game) : readLines('shared', await toImage(file), game, proxyFetch(login.token, 'gemini')));
           if (game.id !== playing) return;
           rejected += result.rejected;
           // Whatever was typed meanwhile is kept: the box is read again after every screenshot.
@@ -166,7 +150,8 @@ export function setupExtras({ linesFor, reload }) {
 
   $('saveExtra').onclick = async () => {
     const token = savedToken();
-    if (!token) return say('Save your GitHub token under "Keys on this device" first.');
+    const login = savedPicksLogin();
+    if (!token && !login) return say('Sign in again first.');
     let entered;
     try {
       entered = KINDS.map((kind) => ({ kind, lines: checkedLines(kind) })).filter((e) => e.lines.length);
@@ -180,7 +165,7 @@ export function setupExtras({ linesFor, reload }) {
     busy(true);
     say('Saving. This takes about a minute\u2026');
     try {
-      await runWorkflow(token, inputs);
+      await (token ? runWorkflow(token, inputs) : runWorkflow('shared', inputs, { fetchImpl: proxyFetch(login.token, 'github') }));
       await showCheck(entered, date);
       // Saved lines cannot be removed from the page, so they must not be sent twice.
       // Rows added while saving stay in the box.

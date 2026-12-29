@@ -134,7 +134,11 @@ async function drawWho(token) {
   const { cousins } = await api.presence(token);
   const half = Math.ceil(cousins.length / 2);
   const item = (c) => {
-    const li = node('li', c.name, c.online ? 'online' : '');
+    const li = node('li', undefined, c.online ? 'online' : '');
+    const text = node('span', undefined, 'who-text');
+    text.append(node('span', c.name));
+    if (c.role !== 'cousin') text.append(node('small', c.role, `who-tag ${c.role}`));
+    li.append(text);
     li.title = c.online ? 'Online now' : 'Not online';
     return li;
   };
