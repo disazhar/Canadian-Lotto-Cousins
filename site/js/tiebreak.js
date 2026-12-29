@@ -30,20 +30,25 @@ export function tiebreakOptions({ lines, score, valid, pick, pool, count = 3 }) 
   const ranked = Array.from({ length: pool }, (_, i) => i + 1).sort((a, b) => value(b) - value(a) || a - b);
 
   const chosenOptions = [];
+  let work = null;
   for (const width of [pick + 7, pick + 13, pick + 19]) {
     const found = [];
-    combinations(ranked.slice(0, Math.min(width, pool)), pick, (chosen) => {
+    const top = ranked.slice(0, Math.min(width, pool));
+    const stats = { width: top.length, tried: 0, weaker: 0, failed: 0 };
+    combinations(top, pick, (chosen) => {
+      stats.tried++;
       const total = chosen.reduce((sum, n) => sum + value(n), 0);
-      if (found.length >= KEEP && total <= found[found.length - 1].total) return;
+      if (found.length >= KEEP && total <= found[found.length - 1].total) return void stats.weaker++;
       const line = [...chosen].sort((a, b) => a - b);
-      if (!valid(line)) return;
+      if (!valid(line)) return void stats.failed++;
       found.push({ line, total });
       found.sort((a, b) => b.total - a.total);
       if (found.length > KEEP) found.pop();
     });
     chosenOptions.length = 0;
-    for (const option of found) {
-      if (chosenOptions.every((o) => o.line.filter((n) => option.line.includes(n)).length <= pick - 2)) chosenOptions.push(option);
+    work = { ...stats, numbers: top.map((n) => ({ number: n, count: votes[n], names: [...who[n]] })), kept: found.length };
+    for (const [i, option] of found.entries()) {
+      if (chosenOptions.every((o) => o.line.filter((n) => option.line.includes(n)).length <= pick - 2)) chosenOptions.push({ ...option, place: i + 1 });
       if (chosenOptions.length === count) break;
     }
     if (chosenOptions.length === count) break;
@@ -57,8 +62,10 @@ export function tiebreakOptions({ lines, score, valid, pick, pool, count = 3 }) 
     return { rank: same.indexOf(n) + 1, of: same.length };
   };
   const detail = (n) => ({ number: n, count: votes[n], names: [...who[n]], ...standing(n) });
-  return chosenOptions.map(({ line }) => ({
+  return chosenOptions.map(({ line, place }) => ({
     line,
+    place,
+    work,
     people,
     parts: line.map(detail),
     left: ranked.filter((n) => votes[n] > 0 && !line.includes(n)).map(detail),
@@ -81,3 +88,16 @@ export function explain(result) {
 
 // Suggested numbers that did not make the line, so a skipped number can be explained.
 export const leftOut = (result) => result.left.map((p) => `${p.number} (${p.names.join(', ') || 'nobody'}; rated ${p.rank} of ${p.of} with ${p.count} cousin${p.count === 1 ? '' : 's'})`);
+
+// The working behind a line, in plain steps, for people who want to see how the combinations were handled.
+export function working(result) {
+  const w = result.work;
+  const list = w.numbers.map((p) => `${p.number}${p.count ? ` (${p.count})` : ''}`).join(', ');
+  return [
+    `1. Every number from the suggested lines is scored: first by how many cousins chose it, then by how well the logics rate it. The best ${w.width} are: ${list}. The number in brackets is how many cousins chose it.`,
+    `2. Every way of choosing a line from those ${w.width} numbers was tried: ${w.tried.toLocaleString('en-CA')} combinations.`,
+    `3. ${w.failed.toLocaleString('en-CA')} were thrown out for a shape too rare for a draw, being a past winner, being a line the logics make, or having been played before. ${w.weaker.toLocaleString('en-CA')} more could not beat the ${w.kept} best lines already found.`,
+    `4. The ${w.kept} best lines that were left were ranked by the total score of their numbers. This line ranked number ${result.place}.`,
+    '5. Options are taken from the top of that ranking, skipping any that share more than all but two numbers with an earlier option, so the options really differ.',
+  ];
+}

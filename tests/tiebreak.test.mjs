@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, tiebreak, tiebreakOptions } from '../site/js/tiebreak.js';
+import { explain, tiebreak, tiebreakOptions, working } from '../site/js/tiebreak.js';
 
 const base = { pick: 7, pool: 52, score: (n) => (60 - n) / 60, valid: () => true };
 
@@ -69,4 +69,13 @@ test('each number says who chose it and how it ranked among equals', () => {
   const two = best.parts.find((p) => p.number === 2);
   assert.equal(two.count, 2);
   assert.ok(best.left.every((p) => p.rank >= 1 && p.rank <= p.of));
+});
+
+test('the working shows how many combinations were tried and where the line ranked', () => {
+  const lines = [{ numbers: [1, 2, 3, 4, 5, 6, 7], weight: 1, names: ['Amina'] }, { numbers: [1, 2, 3, 8, 9, 10, 11], weight: 1, names: ['Bilal'] }];
+  const [best] = tiebreakOptions({ ...base, lines, count: 1 });
+  const steps = working(best);
+  assert.equal(steps.length, 5);
+  assert.match(steps[1], /^2\. Every way of choosing a line from those 14 numbers was tried: 3,432 combinations\./);
+  assert.equal(best.place, 1);
 });

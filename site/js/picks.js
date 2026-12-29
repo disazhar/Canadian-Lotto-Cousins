@@ -7,7 +7,7 @@ import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
 import { extraChecks, prizeClass } from './prizes.js';
 import { rank, TOTAL } from './combinations.js';
-import { explain, leftOut, tiebreakOptions } from './tiebreak.js';
+import { explain, leftOut, tiebreakOptions, working } from './tiebreak.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -66,7 +66,7 @@ const STATUS = { open: 'Open', bought: 'Bought', not_bought: 'Not bought' };
 
 function pickRow(pick, view, me, lotto) {
   const card = node('div', undefined, `pick-card${pick.name === me.name ? ' mine' : ''}`);
-  const title = lotto ? (pick.kind === 'group' ? `Group line (${pick.name})` : pick.kind === 'tiebreak' ? `Tiebreaker line (${pick.name})` : `Suggested by ${pick.name}`) : pick.name;
+  const title = lotto ? (pick.kind === 'group' ? `Group line (${pick.name})` : pick.kind === 'tiebreak' ? `Tiebreaker option ${view.picks.filter((p) => p.kind === 'tiebreak').findIndex((p) => p.id === pick.id) + 1} (${pick.name})` : `Suggested by ${pick.name}`) : pick.name;
   const head = node('p', undefined, 'pick-head');
   head.append(node('strong', title));
   head.append(' ', node('span', STATUS[pick.status], `status ${pick.status}`));
@@ -187,6 +187,10 @@ function drawTie(view, me) {
         box.append(node('strong', `Option ${i + 1}`), ' ', chips(result.line), node('ul', undefined, 'small'));
         box.lastChild.append(...explain(result).map((text) => node('li', text)));
         box.insertBefore(comboNote(result.line), box.lastChild);
+        const how = node('details');
+        how.append(node('summary', 'How was this line worked out?'), node('ol', undefined, 'small'));
+        how.lastChild.append(...working(result).map((text) => node('li', text)));
+        box.append(how);
         const skipped = leftOut(result);
         if (skipped.length) box.append(node('p', `Suggested but not used: ${skipped.join('; ')}.`, 'small'));
         box.append(node('p', 'Lines already bought in earlier draws are never offered again.', 'small'));
@@ -253,9 +257,9 @@ export async function showResult(me, day, box = $('boardResult')) {
     const score = scoreBoard(game.id, view, draw);
     const win = node('p');
     win.append(node('strong', 'Winning numbers '), chips(draw.numbers), ` Bonus ${draw.bonus}`);
-    const cards = score.entries.map((e) => {
+    const cards = score.entries.map((e, i) => {
       const card = node('div', undefined, `pick-card${e.prize.kind !== 'none' && e.counted ? ' mine' : ''}`);
-      const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : e.kind === 'tiebreak' ? `Tiebreaker line (${e.name})` : `Suggested by ${e.name}`) : e.name;
+      const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : e.kind === 'tiebreak' ? `Tiebreaker option ${score.entries.slice(0, i + 1).filter((x) => x.kind === 'tiebreak').length} (${e.name})` : `Suggested by ${e.name}`) : e.name;
       const line = node('p', undefined, 'pick-head');
       line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
       const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ` : 'Not on the ticket: it was not marked bought, so it does not count. ', 'small');
