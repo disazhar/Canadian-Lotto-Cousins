@@ -176,21 +176,52 @@ function drawList(items) {
   );
 }
 
-function showAlertState() {
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+const currentSub = async () => (canPush() ? (await navigator.serviceWorker.ready).pushManager.getSubscription() : null);
+
+// Turns on alerts for when the app is closed: the browser gives a private address and the service remembers it.
+async function turnOnPush() {
+  const me = savedPicksLogin();
+  if (!me || !canPush()) return;
+  if ((await Notification.requestPermission()) !== 'granted') return;
+  const { key } = await api.pushKey(me.token);
+  if (!key) throw new Error('Phone alerts are not set up on the service yet.');
+  const ready = await navigator.serviceWorker.ready;
+  const sub = (await ready.pushManager.getSubscription()) ?? (await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(key.length / 4) * 4, '=')), (c) => c.charCodeAt(0)) }));
+  const json = sub.toJSON();
+  await api.pushSubscribe(me.token, { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth });
+}
+
+// Called at sign-out so a shared phone stops getting someone else's alerts.
+export async function pushOff(token) {
+  try {
+    const sub = await currentSub();
+    if (sub) {
+      await api.pushUnsubscribe(token, sub.endpoint);
+      await sub.unsubscribe();
+    }
+  } catch {
+    // signing out must not fail because of this
+  }
+}
+
+async function showAlertState() {
   const button = $('activityAlerts');
-  if (typeof Notification === 'undefined') {
+  const note = $('activityAlertNote');
+  if (!canPush()) {
     button.hidden = true;
-    $('activityAlertNote').textContent = 'This browser cannot show alerts. The badge still counts new activity.';
+    $('activityTest').hidden = true;
+    note.textContent = 'This browser cannot send alerts while the app is closed. On an iPhone, add the app to the Home Screen first (Share, then Add to Home Screen) and open it from there. The notices inside the app still work.';
     return;
   }
-  const state = Notification.permission;
-  button.hidden = state === 'granted';
-  $('activityAlertNote').textContent =
-    state === 'granted'
-      ? 'Alerts are on: a notice appears when someone else adds, votes or marks a line, while this app is open in a tab or window.'
-      : state === 'denied'
-        ? 'Alerts are blocked for this site. Allow them in the browser settings to turn them on.'
-        : 'Turn on alerts to get a notice when someone else adds, votes or marks a line. They show while the app is open; closed apps are not reached.';
+  const on = Notification.permission === 'granted' && Boolean(await currentSub());
+  button.hidden = on;
+  $('activityTest').hidden = !on;
+  note.textContent = on
+    ? 'Phone alerts are on: you hear about new lines, votes and bought tickets, and get a reminder at about 10:30 a.m. and 9:30 p.m. India time, even when the app is closed.'
+    : Notification.permission === 'denied'
+      ? 'Alerts are blocked for this site. Allow them in the browser settings, then come back here.'
+      : 'Turn on alerts to hear about new lines, votes and bought tickets, and to get a morning and evening reminder, even when the app is closed.';
 }
 
 async function openFeed() {
@@ -212,8 +243,18 @@ export function setupNotify() {
   $('activitySound').checked = soundOn();
   $('activitySound').onchange = () => stored((s) => s.setItem(SOUND_KEY, $('activitySound').checked ? 'on' : 'off'));
   $('activityAlerts').onclick = async () => {
-    await Notification.requestPermission();
+    try {
+      await turnOnPush();
+    } catch (error) {
+      $('activityAlertNote').textContent = error.message;
+      return;
+    }
     showAlertState();
+  };
+  $('activityTest').onclick = async () => {
+    const me = savedPicksLogin();
+    const { sent } = await api.pushTest(me.token).catch(() => ({ sent: 0 }));
+    $('activityAlertNote').textContent = sent ? 'A test alert was sent. It should appear in a moment (close the app first to see it as a phone alert).' : 'The test alert could not be sent. Try turning alerts off and on again.';
   };
   const start = () => {
     clearInterval(timer);

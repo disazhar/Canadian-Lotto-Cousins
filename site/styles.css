@@ -167,4 +167,9 @@ button.link { background: none; border: 0; padding: .2rem .4rem; color: #fff; te
 #whoRight li { flex-direction: row-reverse; text-align: right; }
 @keyframes glow { 50% { box-shadow: 0 0 .25rem .05rem #3ddc84; } }
 @media (prefers-reduced-motion: reduce) { .who li.online::before { animation: none; } }
-@media (max-width: 520px) { .lobby { grid-template-columns: 1fr; } .who { grid-template-columns: repeat(2, 1fr); } #whoRight li { flex-direction: row; text-align: left; } }
+
+.lobby .choices { flex-direction: column; flex-wrap: nowrap; margin: 0; gap: .8rem; }
+.lobby .choice img { width: min(130px, 30vw); height: auto; }
+.lobby { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; }
+.who li { font-size: .85rem; }
+#whoRight li { flex-direction: row-reverse; text-align: right; }

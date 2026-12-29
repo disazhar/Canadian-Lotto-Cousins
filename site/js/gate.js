@@ -1,6 +1,7 @@
 // Front page: verses, sign-in with name and password, Bismillah, then the choice of game.
 import { hashPassword } from './access.js';
 import { createApi } from './picks-api.js';
+import { pushOff } from './notify.js';
 import { MIN_PASSWORD, newSecret } from './secrets.js';
 import { stored, forgetGeminiKey, forgetToken, clearOwnNumbers, forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -240,7 +241,9 @@ export async function startGate(openGame) {
   });
   $('signOut').onclick = () => {
     const me = savedPicksLogin();
-    if (me) createApi().signOut(me.token).catch(() => {});
+    if (me) {
+      pushOff(me.token).then(() => createApi().signOut(me.token)).catch(() => {});
+    }
     lock();
   };
   window.addEventListener('session-expired', () => lock('Please sign in again.'));

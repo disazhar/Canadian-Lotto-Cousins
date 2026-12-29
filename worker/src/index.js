@@ -1,6 +1,7 @@
 // Picks service for the cousins: sign-in, picks, Lotto Max finalizing and shares. Runs on Cloudflare Workers with D1.
 import { GAMES } from '../../site/js/game.js';
-import { checkDrawDate, cleanName, cleanNumbers, cutoff, readToken, sameText, sha256Hex, signToken } from './logic.js';
+import { pushTo } from './push.js';
+import { checkDrawDate, cleanName, cleanNumbers, cutoff, readToken, sameText, sha256Hex, signToken, torontoDate } from './logic.js';
 
 const TOKEN_DAYS = 7;
 const MAX_FAILS = 5;
@@ -177,12 +178,53 @@ async function addPick(env, me, data, now) {
   return { id: done.meta.last_row_id, numbers, kind };
 }
 
+const pushSubs = (env, sql, ...args) => all(env.DB, `SELECT id, endpoint, p256dh, auth FROM push_subs ${sql}`, ...args);
+
 const shortDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
 
 // A line in the activity feed that every other cousin can read; entries older than 14 days are dropped.
 async function note(env, me, game, date, text, now) {
   await run(env.DB, 'INSERT INTO activity (at, actor_id, actor_name, game, draw_date, text) VALUES (?, ?, ?, ?, ?, ?)', now, me.id, me.name, game, date, `${me.name} ${text} (${GAMES[game].name}, ${shortDate(date)})`);
   await run(env.DB, 'DELETE FROM activity WHERE at < ?', now - 14 * 86400000);
+  // Phones that have turned on alerts hear about it even when the app is closed.
+  if (env.VAPID_PRIVATE_JWK) {
+    const body = `${me.name} ${text} (${GAMES[game].name}, ${shortDate(date)})`;
+    await pushTo(env, await pushSubs(env, 'WHERE cousin_id != ?', me.id), { title: 'Lucky Cousins', body, game }, now);
+  }
+}
+
+const nextDate = (game, now) => {
+  for (let i = 0; i < 10; i++) {
+    const date = torontoDate(now + i * 86400000);
+    if (GAMES[game].days.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) && cutoff(date) > now) return date;
+  }
+  return null;
+};
+
+// Run by the twice-daily timer: a phone alert for each cousin with something still to do.
+export async function remindAll(env, now) {
+  if (!env.VAPID_PRIVATE_JWK) return 0;
+  const cousins = await all(env.DB, 'SELECT DISTINCT c.id, c.name FROM push_subs s JOIN cousins c ON c.id = s.cousin_id');
+  const state = {};
+  for (const game of Object.keys(GAMES)) {
+    const date = nextDate(game, now);
+    if (!date) continue;
+    const picks = await all(env.DB, 'SELECT id, kind, status, cousin_id FROM picks WHERE game = ? AND draw_date = ?', game, date);
+    const voted = await all(env.DB, "SELECT v.cousin_id FROM votes v JOIN picks p ON p.id = v.pick_id WHERE p.game = ? AND p.draw_date = ? AND p.kind = 'extra'", game, date);
+    state[game] = { date, picks, voted: new Set(voted.map((v) => v.cousin_id)) };
+  }
+  let sent = 0;
+  for (const me of cousins) {
+    const lines = [];
+    const lotto = state.lottomax;
+    if (lotto && !lotto.picks.some((p) => p.status === 'bought') && !lotto.voted.has(me.id) && !lotto.picks.some((p) => p.kind === 'extra' && p.cousin_id === me.id)) {
+      lines.push(`Lotto Max ${shortDate(lotto.date)}: ${lotto.picks.filter((p) => p.kind !== 'group').length} line(s) suggested. Please suggest yours or vote for one.`);
+    }
+    const ontario = state.on49;
+    if (ontario && !ontario.picks.some((p) => p.cousin_id === me.id)) lines.push(`Ontario 49 ${shortDate(ontario.date)}: you have not given your pick yet.`);
+    if (lines.length) sent += await pushTo(env, await pushSubs(env, 'WHERE cousin_id = ?', me.id), { title: 'Lucky Cousins reminder', body: lines.join(' '), game: lotto && lines[0].startsWith('Lotto') ? 'lottomax' : 'on49' }, now);
+  }
+  return sent;
 }
 
 const anyBought = (env, game, date) => one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND status = 'bought'", game, date);
@@ -361,6 +403,23 @@ async function route(request, env, now) {
     const seen = new Set();
     return { lines: rows.filter((r) => !seen.has(r.numbers) && seen.add(r.numbers)).map((r) => ({ date: r.draw_date, numbers: parseLine(r.numbers) })) };
   }
+  if (method === 'GET' && path === '/push/key') return { key: env.VAPID_PUBLIC ?? null };
+  if (method === 'POST' && path === '/push/subscribe') {
+    const data = await body(request);
+    const ok = (v) => typeof v === 'string' && v.length > 8 && v.length < 600;
+    if (!ok(data.endpoint) || !data.endpoint.startsWith('https://') || !ok(data.p256dh) || !ok(data.auth)) refuse(400, 'That alert subscription is not valid.');
+    await run(env.DB, 'INSERT INTO push_subs (cousin_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET cousin_id = excluded.cousin_id, p256dh = excluded.p256dh, auth = excluded.auth', me.id, data.endpoint, data.p256dh, data.auth, now);
+    return { ok: true };
+  }
+  if (method === 'POST' && path === '/push/unsubscribe') {
+    const data = await body(request);
+    await run(env.DB, 'DELETE FROM push_subs WHERE endpoint = ? AND cousin_id = ?', String(data.endpoint ?? ''), me.id);
+    return { ok: true };
+  }
+  if (method === 'POST' && path === '/push/test') {
+    const sent = await pushTo(env, await pushSubs(env, 'WHERE cousin_id = ?', me.id), { title: 'Lucky Cousins', body: 'Phone alerts are working.', game: 'lottomax' }, now);
+    return { sent };
+  }
   if (method === 'GET' && path === '/presence') {
     const rows = await all(env.DB, 'SELECT name, last_seen FROM cousins ORDER BY name');
     return { cousins: rows.map((r) => ({ name: r.name, online: now - r.last_seen < 45000 })) };
@@ -415,4 +474,7 @@ export async function handle(request, env, now = Date.now()) {
   }
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default {
+  fetch: (request, env) => handle(request, env),
+  scheduled: (event, env, ctx) => ctx.waitUntil(remindAll(env, Date.now())),
+};

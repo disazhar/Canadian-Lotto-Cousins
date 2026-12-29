@@ -4,8 +4,12 @@ compatibility_date = "2026-12-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://disazhar.github.io"
+VAPID_PUBLIC = "BBG0UOdQrQDlxEHKbnJr5v7ljA55j_vSGDeQOTY1glTFPNMyBWJSXZNEh38dBb5zkCJSCziuUGvMxx61UXnorZ4"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "lucky-cousins"
 database_id = "1c203db9-b190-431f-b7c1-e93f58436746"
+
+[triggers]
+crons = ["0 5 * * *", "0 16 * * *"] # 10:30 a.m. and 9:30 p.m. India time
