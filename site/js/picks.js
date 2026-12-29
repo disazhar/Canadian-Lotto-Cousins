@@ -6,6 +6,7 @@ import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
 import { extraChecks, prizeClass } from './prizes.js';
+import { explain, tiebreak } from './tiebreak.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -139,6 +140,38 @@ function drawShares(view, me) {
   $('boardSharesAll').onclick = () => act(() => api.setShares(me.token, view.date, null), 'Everyone shares.');
 }
 
+// Supplied by the page: how the logics rate each number and whether a line passes the shape and past-winner checks.
+let tieTools = () => null;
+export const setTiebreakTools = (fn) => (tieTools = fn);
+
+// The tiebreaker is for the buyer and admins, when more than one different line was suggested.
+function drawTie(view, me) {
+  const extras = view.picks.filter((p) => p.kind === 'extra');
+  const show = game.id === 'lottomax' && (me.admin || me.buyer) && !view.locked && extras.length > 1;
+  $('boardTie').hidden = !show;
+  $('tieOut').replaceChildren();
+  $('tieRun').onclick = () => {
+    $('tieOut').replaceChildren(node('p', 'Working\u2026', 'small'));
+    setTimeout(() => {
+      const tools = tieTools();
+      if (!tools) return $('tieOut').replaceChildren(node('p', 'The results are not loaded yet. Try again in a moment.', 'warning'));
+      const result = tiebreak({ lines: extras.map((p) => ({ numbers: p.numbers, weight: 1 + (p.voters?.length ?? 0) })), score: tools.score, valid: tools.valid, pick: game.pick, pool: game.pool });
+      if (!result) return $('tieOut').replaceChildren(node('p', 'No line passed all the checks. Try again after the next result.', 'warning'));
+      const box = node('div', undefined, 'pick-card mine');
+      box.append(node('strong', 'Tiebreaker line'), ' ', chips(result.line), node('ul', undefined, 'small'));
+      box.lastChild.append(...explain(result).map((text) => node('li', text)));
+      if (result.adjusted) box.append(node('p', 'Some of the most popular numbers were swapped to keep the line a typical shape and not a past winner.', 'small'));
+      const group = view.picks.find((p) => p.kind === 'group');
+      const set = node('button', group ? 'Replace the group line with this' : 'Use as the group line');
+      set.type = 'button';
+      set.className = 'action';
+      set.onclick = () => act(() => (group ? api.edit(me.token, group.id, result.line) : api.add(me.token, { game: game.id, date, numbers: result.line, kind: 'group' })), 'The group line is set. Everyone sees it on this board; the buyer marks it bought.');
+      box.append(set);
+      $('tieOut').replaceChildren(box);
+    }, 30);
+  };
+}
+
 function draw(view, me) {
   const lotto = game.id === 'lottomax';
   $('boardTitle').textContent = `${game.name}: ${dayText.format(new Date(`${view.date}T12:00:00Z`))}`;
@@ -155,6 +188,7 @@ function draw(view, me) {
   $('boardList').replaceChildren(...rows);
   $('boardLottoNote').hidden = !lotto;
   drawShares(view, me);
+  drawTie(view, me);
   drawDates(me);
 }
 

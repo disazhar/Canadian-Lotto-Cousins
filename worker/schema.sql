@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS cousins (
   locked_until INTEGER NOT NULL DEFAULT 0,
   must_change INTEGER NOT NULL DEFAULT 0,
   is_buyer INTEGER NOT NULL DEFAULT 0,
+  seen_activity INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS picks (
@@ -25,6 +26,15 @@ CREATE TABLE IF NOT EXISTS votes (
   pick_id INTEGER NOT NULL REFERENCES picks(id) ON DELETE CASCADE,
   cousin_id INTEGER NOT NULL REFERENCES cousins(id) ON DELETE CASCADE,
   PRIMARY KEY (pick_id, cousin_id)
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  actor_id INTEGER NOT NULL,
+  actor_name TEXT NOT NULL,
+  game TEXT NOT NULL,
+  draw_date TEXT NOT NULL,
+  text TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS picks_line ON picks (game, draw_date, numbers);
 CREATE INDEX IF NOT EXISTS picks_draw ON picks (game, draw_date);

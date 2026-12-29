@@ -215,6 +215,30 @@ test('suggesting a line someone else suggested adds a vote; one line choice per 
   assert.deepEqual((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, amina)).data.picks.map((p) => p.voters), [[], []]);
 });
 
+test('every add, vote, change and mark leaves a note the other cousins see as unread; the buyer can set the group line', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token;
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  const line = { game: 'lottomax', date: LM_DATE, numbers: [1, 2, 3, 4, 5, 6, 7] };
+  const added = await call(env, 'POST', '/picks', line, bilal);
+  await call(env, 'POST', '/picks', line, chen); // becomes a vote
+  await call(env, 'POST', `/picks/${added.data.id}/status`, { status: 'bought' }, amina);
+  const feed = (await call(env, 'GET', '/activity', null, chen)).data;
+  assert.equal(feed.items.length, 3);
+  assert.deepEqual(feed.items.map((i) => i.by), ['Amina', 'Chen', 'Bilal']);
+  assert.match(feed.items[2].text, /^Bilal added 1 2 3 4 5 6 7 \(Lotto Max, /);
+  assert.equal(feed.unread, 2); // Chen's own note is not unread for Chen
+  assert.equal((await call(env, 'POST', '/activity/seen', {}, chen)).status, 200);
+  assert.equal((await call(env, 'GET', '/activity', null, chen)).data.unread, 0);
+  assert.equal((await call(env, 'GET', '/activity', null, bilal)).data.unread, 2);
+  assert.equal((await call(env, 'GET', '/activity')).status, 401);
+  // a buyer who is not an admin may set the group line
+  await call(env, 'POST', '/admin/cousins/buyer', { name: 'Bilal', buyer: true }, amina);
+  assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [8, 9, 10, 11, 12, 13, 14], kind: 'group' }, bilal)).status, 200);
+  assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [20, 21, 22, 23, 24, 25, 26], kind: 'group' }, chen)).status, 403);
+});
+
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {
   const secret = 'test-secret';
   const token = await signToken({ sub: 1, exp: NOW + 1000 }, secret);

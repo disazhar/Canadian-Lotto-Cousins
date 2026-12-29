@@ -148,3 +148,5 @@ label.inline { display: inline-block; margin-right: .75rem; }
 
 /* A small text-style button, used for Sign out in Settings. */
 button.link { background: none; border: 0; padding: .2rem .4rem; color: #fff; text-decoration: underline; font-size: .9rem; }
+
+.badge { display: inline-block; min-width: 1.3rem; padding: 0 .4rem; border-radius: 999px; background: #b3261e; color: #fff; font-size: .8rem; font-weight: 700; text-align: center; }

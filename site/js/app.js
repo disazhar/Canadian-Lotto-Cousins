@@ -2,12 +2,13 @@ import { POOL, PICK, TOTAL, rank } from './combinations.js';
 import { game, useGame } from './game.js';
 import { STRATEGIES, activeStrategies } from './strategies.js';
 import { chanceHits, matches, predict, replay, torontoToday, upcoming } from './engine.js';
-import { SHAPES, isTypical, lineKeys, measure, randomLine } from './shapes.js';
+import { SHAPES, avoiding, isTypical, lineKeys, measure, randomLine } from './shapes.js';
 import { closest, frequencies, positions, tests } from './analysis.js';
 import { compare } from './compare.js';
 import { createCalendar } from './calendar.js';
 import { createBoxes } from './numberboxes.js';
-import { decideAdd, openPicks, resetPicks, setPicksDraws, setupPicks } from './picks.js';
+import { decideAdd, openPicks, resetPicks, setPicksDraws, setTiebreakTools, setupPicks } from './picks.js';
+import { setupNotify } from './notify.js';
 import { openBuyPage, setupBuying } from './buying.js';
 import { startClock } from './clock.js';
 import { FIRST_SCORED } from './rules.js';
@@ -809,6 +810,24 @@ const extrasPanel = setupExtras({ linesFor, reload });
 setupSettings();
 setupPeople();
 setupBuying({ loadDraws });
+setupNotify();
+
+// What the tiebreaker needs: the logics' rating of each number, and the checks a line must pass.
+setTiebreakTools(() => {
+  if (!current || !recent.length) return null;
+  const date = upcoming(current, torontoToday()).date;
+  const result = predict(recent, date, olderDraws());
+  const blend = Array.from({ length: POOL }, (_, i) => Object.keys(result.scores).reduce((sum, id) => sum + (result.weights[id] ?? 1) * result.scores[id][i], 0));
+  const low = Math.min(...blend);
+  const span = Math.max(...blend) - low;
+  const logicLines = compareFor(recent).logics.map((l) => ({ numbers: l.line }));
+  const share = (n) => logicLines.filter((l) => l.numbers.includes(n)).length / (logicLines.length || 1);
+  const skip = new Set([...lineKeys(current), ...lineKeys(logicLines)]);
+  return {
+    score: (n) => (span ? (blend[n - 1] - low) / span : 0) + share(n),
+    valid: (line) => avoiding(skip, () => isTypical(line)),
+  };
+});
 startGate(openGame);
 startClock();
 setupPicks();

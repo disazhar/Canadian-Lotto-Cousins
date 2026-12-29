@@ -147,7 +147,7 @@ async function addPick(env, me, data, now) {
   }
   const kind = game === 'on49' ? 'own' : data.kind === 'group' ? 'group' : 'extra';
   if (kind === 'group') {
-    needAdmin(me);
+    if (!me.admin && !me.buyer) refuse(403, 'Only an admin or the buyer can set the group line.');
     if (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND kind = 'group'", game, date)) refuse(409, 'The group line is already set. Edit it instead.');
   }
   if (game === 'lottomax' && kind === 'extra' && (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", game, date, me.id))) {
@@ -163,7 +163,16 @@ async function addPick(env, me, data, now) {
   if (clash && game === 'lottomax' && kind === 'extra' && clash.kind === 'extra') return castVote(env, me, clash.id, now);
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   const done = await run(env.DB, 'INSERT INTO picks (game, draw_date, cousin_id, numbers, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', game, date, me.id, text, kind, now, now);
+  await note(env, me, game, date, kind === 'group' ? `set the group line ${text.split(',').join(' ')}` : `added ${text.split(',').join(' ')}`, now);
   return { id: done.meta.last_row_id, numbers, kind };
+}
+
+const shortDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+
+// A line in the activity feed that every other cousin can read; entries older than 14 days are dropped.
+async function note(env, me, game, date, text, now) {
+  await run(env.DB, 'INSERT INTO activity (at, actor_id, actor_name, game, draw_date, text) VALUES (?, ?, ?, ?, ?, ?)', now, me.id, me.name, game, date, `${me.name} ${text} (${GAMES[game].name}, ${shortDate(date)})`);
+  await run(env.DB, 'DELETE FROM activity WHERE at < ?', now - 14 * 86400000);
 }
 
 const myVote = (env, me, game, date) =>
@@ -182,6 +191,7 @@ async function castVote(env, me, id, now) {
   const earlier = await myVote(env, me, row.game, row.draw_date);
   if (earlier) await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', earlier.pick_id, me.id);
   await run(env.DB, 'INSERT OR IGNORE INTO votes (pick_id, cousin_id) VALUES (?, ?)', id, me.id);
+  await note(env, me, row.game, row.draw_date, `voted for ${row.numbers.split(',').join(' ')}`, now);
   return { id, voted: true };
 }
 
@@ -191,13 +201,14 @@ async function takeVoteBack(env, me, id, now) {
   if (row.status === 'bought') refuse(409, 'This line is already bought, so votes can no longer change.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', id, me.id);
+  await note(env, me, 'lottomax', row.draw_date, 'took back a vote', now);
   return { id, voted: false };
 }
 
 async function ownPick(env, me, id, now) {
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
-  if (row.cousin_id !== me.id && !me.admin) refuse(403, 'That pick belongs to someone else.');
+  if (row.cousin_id !== me.id && !me.admin && !(me.buyer && row.kind === 'group')) refuse(403, 'That pick belongs to someone else.');
   if (row.status === 'bought' && !me.buyer) refuse(409, 'This line is already bought, so it cannot be changed or deleted.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   return row;
@@ -216,6 +227,7 @@ async function editPick(env, me, id, data, now) {
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   await run(env.DB, "UPDATE picks SET numbers = ?, status = 'open', updated_at = ? WHERE id = ?", text, now, id);
   await run(env.DB, 'DELETE FROM votes WHERE pick_id = ?', id);
+  await note(env, me, row.game, row.draw_date, `changed ${row.numbers.split(',').join(' ')} to ${text.split(',').join(' ')}`, now);
   return { id, numbers };
 }
 
@@ -226,6 +238,7 @@ async function setStatus(env, me, id, data, now) {
   if (locked(row.draw_date, now)) refuse(423, 'That draw is closed, so its lines can no longer be marked.');
   if (!['open', 'bought', 'not_bought'].includes(data.status)) refuse(400, 'The status must be open, bought or not_bought.');
   await run(env.DB, 'UPDATE picks SET status = ?, updated_at = ? WHERE id = ?', data.status, now, id);
+  await note(env, me, row.game, row.draw_date, `marked ${row.numbers.split(',').join(' ')} as ${{ open: 'waiting', bought: 'bought', not_bought: 'not bought' }[data.status]}`, now);
   return { id, status: data.status };
 }
 
@@ -273,8 +286,9 @@ async function route(request, env, now) {
     const id = Number(pick[1]);
     if (method === 'PUT' && !pick[2]) return editPick(env, me, id, await body(request), now);
     if (method === 'DELETE' && !pick[2]) {
-      await ownPick(env, me, id, now);
+      const gone = await ownPick(env, me, id, now);
       await run(env.DB, 'DELETE FROM picks WHERE id = ?', id);
+      await note(env, me, gone.game, gone.draw_date, `deleted ${gone.numbers.split(',').join(' ')}`, now);
       return { ok: true };
     }
     if (method === 'POST' && pick[2] === '/status') return setStatus(env, me, id, await body(request), now);
@@ -296,6 +310,19 @@ async function route(request, env, now) {
   if (method === 'POST' && path === '/admin/cousins/reset') {
     needAdmin(me);
     return saveCousin(env, await body(request), now, { create: false });
+  }
+  if (method === 'GET' && path === '/activity') {
+    const items = await all(env.DB, 'SELECT id, at, actor_id, actor_name, game, draw_date, text FROM activity ORDER BY id DESC LIMIT 40');
+    const seen = (await one(env.DB, 'SELECT seen_activity FROM cousins WHERE id = ?', me.id)).seen_activity;
+    return {
+      items: items.map((i) => ({ id: i.id, at: i.at, by: i.actor_name, game: i.game, date: i.draw_date, text: i.text, mine: i.actor_id === me.id })),
+      unread: items.filter((i) => i.id > seen && i.actor_id !== me.id).length,
+    };
+  }
+  if (method === 'POST' && path === '/activity/seen') {
+    const latest = await one(env.DB, 'SELECT MAX(id) AS id FROM activity');
+    await run(env.DB, 'UPDATE cousins SET seen_activity = ? WHERE id = ?', latest?.id ?? 0, me.id);
+    return { ok: true };
   }
   if (method === 'GET' && path === '/me') return { name: me.name, admin: me.admin, buyer: me.buyer };
   if (method === 'POST' && path === '/admin/cousins/buyer') {

@@ -37,6 +37,8 @@ export function createApi(base = PICKS_URL, fetchImpl = (...args) => fetch(...ar
     changePassword: (token, body) => call('POST', '/me/password', { token, body }),
     vote: (token, id) => call('POST', `/picks/${id}/vote`, { token }),
     unvote: (token, id) => call('DELETE', `/picks/${id}/vote`, { token }),
+    activity: (token) => call('GET', '/activity', { token }),
+    seenActivity: (token) => call('POST', '/activity/seen', { token }),
     setShares: (token, date, names) => call('POST', '/shares', { token, body: { date, names } }),
   };
 }

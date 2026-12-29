@@ -52,6 +52,7 @@
     <p>
       <button id="openSettings" class="admin-only" type="button">Settings</button>
       <button id="openBuying" type="button" hidden>Buying</button>
+      <button id="openActivity" type="button">Activity <span id="activityBadge" class="badge" hidden></span></button>
     </p>
   </div>
 
@@ -125,6 +126,17 @@
       </div>
       <p id="peopleInfo" class="small" role="status"></p>
       </div>
+    </div>
+  </div>
+
+  <div id="activityPage" class="front" hidden>
+    <h1>Activity</h1>
+    <p><button id="activityBack" type="button">← All games</button></p>
+    <div class="panel">
+      <p>What the other cousins did lately.</p>
+      <p><button id="activityAlerts" type="button">Turn on alerts</button></p>
+      <p id="activityAlertNote" class="small"></p>
+      <div id="activityList"></div>
     </div>
   </div>
 
@@ -285,6 +297,12 @@
             <button id="boardSharesSave" type="button">Save shares</button>
             <button id="boardSharesAll" type="button">Everyone shares</button>
           </div>
+        </div>
+        <div id="boardTie" hidden>
+          <h3>Tiebreaker</h3>
+          <p class="small">Several different lines were suggested. This builds one line: numbers more cousins chose come first (all of them, then most of them), and the rest are filled in by the logics, skipping rare shapes, past winners and the lines the logics make.</p>
+          <button id="tieRun" type="button">Break the tie</button>
+          <div id="tieOut"></div>
         </div>
         <div id="boardForm">
           <h3 id="boardFormTitle">Add my pick</h3>

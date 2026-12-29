@@ -11,7 +11,7 @@ const LAST_NAME = 'luckyCousins.lastName';
 const BISMILLAH = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3';
 
 function show(id) {
-  for (const name of ['gate', 'splash', 'games', 'settingsPage', 'buyPage', 'app']) $(name).hidden = name !== id;
+  for (const name of ['gate', 'splash', 'games', 'settingsPage', 'buyPage', 'activityPage', 'app']) $(name).hidden = name !== id;
   window.scrollTo(0, 0);
   if (id === 'games') window.dispatchEvent(new Event('games-shown'));
 }
@@ -228,6 +228,11 @@ export async function startGate(openGame) {
     window.dispatchEvent(new Event('buy-page-opened'));
   };
   $('buyBack').onclick = () => show('games');
+  $('openActivity').onclick = () => {
+    show('activityPage');
+    window.dispatchEvent(new Event('activity-opened'));
+  };
+  $('activityBack').onclick = () => show('games');
   $('signOut').onclick = () => lock();
   window.addEventListener('session-expired', () => lock('Please sign in again.'));
 
