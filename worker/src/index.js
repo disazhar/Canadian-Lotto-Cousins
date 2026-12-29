@@ -145,7 +145,15 @@ async function addPick(env, me, data, now) {
   } catch (error) {
     return refuse(400, error.message);
   }
-  const kind = game === 'on49' ? 'own' : data.kind === 'group' ? 'group' : 'extra';
+  const kind = game === 'on49' ? 'own' : data.kind === 'group' ? 'group' : data.kind === 'tiebreak' ? 'tiebreak' : 'extra';
+  if (game === 'lottomax' && kind !== 'group' && (await anyBought(env, game, date))) {
+    refuse(409, 'A ticket is already bought for this draw, so no more lines can be suggested.');
+  }
+  if (kind === 'tiebreak') {
+    if (!me.admin && !me.buyer) refuse(403, 'Only an admin or the buyer can add tiebreaker lines.');
+    const have = await one(env.DB, "SELECT COUNT(*) AS n FROM picks WHERE game = ? AND draw_date = ? AND kind = 'tiebreak'", game, date);
+    if (have.n >= 3) refuse(409, 'There are already 3 tiebreaker lines. Remove one first.');
+  }
   if (kind === 'group') {
     if (!me.admin && !me.buyer) refuse(403, 'Only an admin or the buyer can set the group line.');
     if (await one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND kind = 'group'", game, date)) refuse(409, 'The group line is already set. Edit it instead.');
@@ -160,7 +168,7 @@ async function addPick(env, me, data, now) {
   if (mine.n >= MAX_PICKS) refuse(409, `You already have ${MAX_PICKS} picks for this draw.`);
   const text = numbers.join(',');
   const clash = await one(env.DB, 'SELECT p.id, p.kind, c.name FROM picks p JOIN cousins c ON c.id = p.cousin_id WHERE p.game = ? AND p.draw_date = ? AND p.numbers = ?', game, date, text);
-  if (clash && game === 'lottomax' && kind === 'extra' && clash.kind === 'extra') return castVote(env, me, clash.id, now);
+  if (clash && game === 'lottomax' && kind === 'extra' && (clash.kind === 'extra' || clash.kind === 'tiebreak')) return castVote(env, me, clash.id, now);
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   const done = await run(env.DB, 'INSERT INTO picks (game, draw_date, cousin_id, numbers, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', game, date, me.id, text, kind, now, now);
   await note(env, me, game, date, kind === 'group' ? `set the group line ${text.split(',').join(' ')}` : `added ${text.split(',').join(' ')}`, now);
@@ -175,21 +183,28 @@ async function note(env, me, game, date, text, now) {
   await run(env.DB, 'DELETE FROM activity WHERE at < ?', now - 14 * 86400000);
 }
 
+const anyBought = (env, game, date) => one(env.DB, "SELECT id FROM picks WHERE game = ? AND draw_date = ? AND status = 'bought'", game, date);
+
+// Votes on a cousin's own-line choice; votes on the buyer's tiebreaker lines are extra and do not count here.
 const myVote = (env, me, game, date) =>
-  one(env.DB, 'SELECT v.pick_id FROM votes v JOIN picks p ON p.id = v.pick_id WHERE v.cousin_id = ? AND p.game = ? AND p.draw_date = ?', me.id, game, date);
+  one(env.DB, "SELECT v.pick_id FROM votes v JOIN picks p ON p.id = v.pick_id WHERE v.cousin_id = ? AND p.game = ? AND p.draw_date = ? AND p.kind = 'extra'", me.id, game, date);
 
 // A vote says "I want this line too". Each cousin has one line choice per Lotto Max draw: their own suggestion, or one vote.
 async function castVote(env, me, id, now) {
   const row = await one(env.DB, 'SELECT * FROM picks WHERE id = ?', id);
-  if (!row || row.game !== 'lottomax' || row.kind !== 'extra') return refuse(404, 'That suggested line was not found.');
+  if (!row || row.game !== 'lottomax' || !['extra', 'tiebreak'].includes(row.kind)) return refuse(404, 'That suggested line was not found.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   if (row.status === 'bought') refuse(409, 'This line is already bought, so votes can no longer change.');
+  if (await anyBought(env, row.game, row.draw_date)) refuse(409, 'A ticket is already bought for this draw, so votes are closed.');
   if (row.cousin_id === me.id) refuse(409, 'That is your own line.');
-  if (await one(env.DB, "SELECT id FROM picks WHERE game = 'lottomax' AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", row.draw_date, me.id)) {
-    refuse(409, 'You already have your own line for this draw. Delete it first to vote for another.');
+  // A cousin has one choice among the suggested lines; the buyer's tiebreaker lines can be voted for on top of it.
+  if (row.kind === 'extra') {
+    if (await one(env.DB, "SELECT id FROM picks WHERE game = 'lottomax' AND draw_date = ? AND cousin_id = ? AND kind = 'extra'", row.draw_date, me.id)) {
+      refuse(409, 'You already have your own line for this draw. Delete it first to vote for another.');
+    }
+    const earlier = await myVote(env, me, row.game, row.draw_date);
+    if (earlier) await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', earlier.pick_id, me.id);
   }
-  const earlier = await myVote(env, me, row.game, row.draw_date);
-  if (earlier) await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', earlier.pick_id, me.id);
   await run(env.DB, 'INSERT OR IGNORE INTO votes (pick_id, cousin_id) VALUES (?, ?)', id, me.id);
   await note(env, me, row.game, row.draw_date, `voted for ${row.numbers.split(',').join(' ')}`, now);
   return { id, voted: true };
@@ -199,6 +214,7 @@ async function takeVoteBack(env, me, id, now) {
   const row = await one(env.DB, 'SELECT draw_date, status FROM picks WHERE id = ?', id);
   if (!row) return refuse(404, 'That pick was not found.');
   if (row.status === 'bought') refuse(409, 'This line is already bought, so votes can no longer change.');
+  if (await anyBought(env, 'lottomax', row.draw_date)) refuse(409, 'A ticket is already bought for this draw, so votes are closed.');
   if (locked(row.draw_date, now)) refuse(423, 'Picks for that draw are closed (10:30 p.m. Toronto time).');
   await run(env.DB, 'DELETE FROM votes WHERE pick_id = ? AND cousin_id = ?', id, me.id);
   await note(env, me, 'lottomax', row.draw_date, 'took back a vote', now);

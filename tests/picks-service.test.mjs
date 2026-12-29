@@ -239,6 +239,34 @@ test('every add, vote, change and mark leaves a note the other cousins see as un
   assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [20, 21, 22, 23, 24, 25, 26], kind: 'group' }, chen)).status, 403);
 });
 
+test('the buyer offers up to three tiebreaker lines; everyone may vote for them; buying closes suggestions', async () => {
+  const env = await setup();
+  const amina = (await signIn(env, 'Amina', 'a')).token; // admin and buyer in the fixtures
+  const bilal = (await signIn(env, 'Bilal', 'b')).token;
+  const chen = (await signIn(env, 'Chen', 'c')).token;
+  const at = (n) => ({ game: 'lottomax', date: LM_DATE, numbers: [n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6] });
+  assert.equal((await call(env, 'POST', '/picks', at(1), bilal)).status, 200);
+  assert.equal((await call(env, 'POST', '/picks', at(10), chen)).status, 200);
+  assert.equal((await call(env, 'POST', '/picks', { ...at(20), kind: 'tiebreak' }, chen)).status, 403);
+  const ids = [];
+  for (const n of [20, 28, 36]) {
+    const made = await call(env, 'POST', '/picks', { ...at(n), kind: 'tiebreak' }, amina);
+    assert.equal(made.status, 200);
+    ids.push(made.data.id);
+  }
+  assert.equal((await call(env, 'POST', '/picks', { ...at(44), kind: 'tiebreak' }, amina)).status, 409);
+  // Bilal has his own line and can still vote for a tiebreaker line; his own-line choice is untouched
+  assert.equal((await call(env, 'POST', `/picks/${ids[0]}/vote`, null, bilal)).status, 200);
+  assert.equal((await call(env, 'POST', `/picks/${ids[1]}/vote`, null, bilal)).status, 200);
+  const board = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data;
+  assert.deepEqual(board.picks.filter((p) => p.kind === 'tiebreak').map((p) => p.voters), [['Bilal'], ['Bilal'], []]);
+  // once any ticket is bought, nobody can suggest or vote any more
+  assert.equal((await call(env, 'POST', `/picks/${ids[2]}/status`, { status: 'bought' }, amina)).status, 200);
+  assert.equal((await call(env, 'POST', '/picks', at(40), (await signIn(env, 'Chen', 'c')).token)).status, 409);
+  assert.equal((await call(env, 'POST', `/picks/${ids[0]}/vote`, null, chen)).status, 409);
+  assert.equal((await call(env, 'POST', '/picks', { ...at(30), kind: 'group' }, amina)).status, 200); // the buyer can still set the group line
+});
+
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {
   const secret = 'test-secret';
   const token = await signToken({ sub: 1, exp: NOW + 1000 }, secret);

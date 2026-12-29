@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, tiebreak } from '../site/js/tiebreak.js';
+import { explain, tiebreak, tiebreakOptions } from '../site/js/tiebreak.js';
 
 const base = { pick: 7, pool: 52, score: (n) => (60 - n) / 60, valid: () => true };
 
@@ -41,4 +41,17 @@ test('a line that fails the shape or past-winner check is adjusted but still led
 
 test('no line is returned when nothing passes the check', () => {
   assert.equal(tiebreak({ ...base, lines: [{ numbers: [1, 2, 3, 4, 5, 6, 7], weight: 1 }], valid: () => false }), null);
+});
+
+test('up to three different options are offered, each led by the shared numbers', () => {
+  const lines = [
+    { numbers: [1, 2, 3, 4, 5, 6, 7], weight: 1 },
+    { numbers: [1, 2, 3, 10, 11, 12, 13], weight: 1 },
+    { numbers: [1, 2, 20, 21, 22, 23, 24], weight: 1 },
+  ];
+  const options = tiebreakOptions({ ...base, lines, count: 3 });
+  assert.equal(options.length, 3);
+  for (const o of options) assert.ok(o.line.includes(1) && o.line.includes(2));
+  assert.equal(new Set(options.map((o) => o.line.join())).size, 3);
+  for (let i = 1; i < options.length; i++) assert.ok(options[i].line.filter((n) => options[0].line.includes(n)).length <= 5);
 });

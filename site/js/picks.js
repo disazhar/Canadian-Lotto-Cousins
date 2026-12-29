@@ -6,7 +6,7 @@ import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
 import { extraChecks, prizeClass } from './prizes.js';
-import { explain, tiebreak } from './tiebreak.js';
+import { explain, tiebreakOptions } from './tiebreak.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -54,7 +54,7 @@ const STATUS = { open: 'Open', bought: 'Bought', not_bought: 'Not bought' };
 
 function pickRow(pick, view, me, lotto) {
   const card = node('div', undefined, `pick-card${pick.name === me.name ? ' mine' : ''}`);
-  const title = lotto ? (pick.kind === 'group' ? `Group line (${pick.name})` : `Suggested by ${pick.name}`) : pick.name;
+  const title = lotto ? (pick.kind === 'group' ? `Group line (${pick.name})` : pick.kind === 'tiebreak' ? `Tiebreaker line (${pick.name})` : `Suggested by ${pick.name}`) : pick.name;
   const head = node('p', undefined, 'pick-head');
   head.append(node('strong', title));
   head.append(' ', node('span', STATUS[pick.status], `status ${pick.status}`));
@@ -78,14 +78,15 @@ function pickRow(pick, view, me, lotto) {
     remove.onclick = () => act(() => api.remove(me.token, pick.id), 'Deleted.');
     actions.append(edit, ' ', remove);
   }
-  if (lotto && pick.kind === 'extra') {
+  if (lotto && (pick.kind === 'extra' || pick.kind === 'tiebreak')) {
     const voters = pick.voters ?? [];
     const total = 1 + voters.length;
     const [badge, detail] = voteControls(pick);
     head.append(' ', badge);
     card.append(detail);
-    const ownLine = view.picks.some((p) => p.kind === 'extra' && p.name === me.name);
-    if (!view.locked && pick.status !== 'bought' && pick.name !== me.name) {
+    const ownLine = pick.kind === 'extra' && view.picks.some((p) => p.kind === 'extra' && p.name === me.name);
+    const closed = view.picks.some((p) => p.status === 'bought');
+    if (!view.locked && !closed && pick.status !== 'bought' && pick.name !== me.name) {
       if (voters.includes(me.name)) {
         const back = node('button', 'Take my vote back');
         back.type = 'button';
@@ -144,10 +145,13 @@ function drawShares(view, me) {
 let tieTools = () => null;
 export const setTiebreakTools = (fn) => (tieTools = fn);
 
-// The tiebreaker is for the buyer and admins, when more than one different line was suggested.
+// The tiebreaker is for the buyer and admins, when more than one different line was suggested. It offers up to three
+// possible lines; the buyer can publish them as tiebreaker lines (everyone can vote for those) or set one as the group line.
 function drawTie(view, me) {
   const extras = view.picks.filter((p) => p.kind === 'extra');
-  const show = game.id === 'lottomax' && (me.admin || me.buyer) && !view.locked && extras.length > 1;
+  const published = view.picks.filter((p) => p.kind === 'tiebreak');
+  const bought = view.picks.some((p) => p.status === 'bought');
+  const show = game.id === 'lottomax' && (me.admin || me.buyer) && !view.locked && !bought && extras.length > 1;
   $('boardTie').hidden = !show;
   $('tieOut').replaceChildren();
   $('tieRun').onclick = () => {
@@ -155,19 +159,34 @@ function drawTie(view, me) {
     setTimeout(() => {
       const tools = tieTools();
       if (!tools) return $('tieOut').replaceChildren(node('p', 'The results are not loaded yet. Try again in a moment.', 'warning'));
-      const result = tiebreak({ lines: extras.map((p) => ({ numbers: p.numbers, weight: 1 + (p.voters?.length ?? 0) })), score: tools.score, valid: tools.valid, pick: game.pick, pool: game.pool });
-      if (!result) return $('tieOut').replaceChildren(node('p', 'No line passed all the checks. Try again after the next result.', 'warning'));
-      const box = node('div', undefined, 'pick-card mine');
-      box.append(node('strong', 'Tiebreaker line'), ' ', chips(result.line), node('ul', undefined, 'small'));
-      box.lastChild.append(...explain(result).map((text) => node('li', text)));
-      if (result.adjusted) box.append(node('p', 'Some of the most popular numbers were swapped to keep the line a typical shape and not a past winner.', 'small'));
+      const lines = extras.map((p) => ({ numbers: p.numbers, weight: 1 + (p.voters?.length ?? 0) }));
+      const options = tiebreakOptions({ lines, score: tools.score, valid: tools.valid, pick: game.pick, pool: game.pool, count: 3 });
+      if (!options.length) return $('tieOut').replaceChildren(node('p', 'No line passed all the checks. Try again after the next result.', 'warning'));
       const group = view.picks.find((p) => p.kind === 'group');
-      const set = node('button', group ? 'Replace the group line with this' : 'Use as the group line');
-      set.type = 'button';
-      set.className = 'action';
-      set.onclick = () => act(() => (group ? api.edit(me.token, group.id, result.line) : api.add(me.token, { game: game.id, date, numbers: result.line, kind: 'group' })), 'The group line is set. Everyone sees it on this board; the buyer marks it bought.');
-      box.append(set);
-      $('tieOut').replaceChildren(box);
+      const boxes = options.map((result, i) => {
+        const box = node('div', undefined, 'pick-card mine');
+        box.append(node('strong', `Option ${i + 1}`), ' ', chips(result.line), node('ul', undefined, 'small'));
+        box.lastChild.append(...explain(result).map((text) => node('li', text)));
+        if (result.adjusted) box.append(node('p', 'Some of the most popular numbers were swapped to keep a typical shape that is not a past winner.', 'small'));
+        const publish = node('button', 'Offer as a tiebreaker line');
+        publish.type = 'button';
+        publish.onclick = () => act(() => api.add(me.token, { game: game.id, date, numbers: result.line, kind: 'tiebreak' }), 'Tiebreaker line offered. Everyone can vote for it.');
+        const set = node('button', group ? 'Replace the group line with this' : 'Use as the group line');
+        set.type = 'button';
+        set.onclick = () => act(() => (group ? api.edit(me.token, group.id, result.line) : api.add(me.token, { game: game.id, date, numbers: result.line, kind: 'group' })), 'The group line is set. Mark it bought when you have bought it.');
+        const actions = node('p', undefined, 'pick-actions');
+        actions.append(publish, ' ', set);
+        box.append(actions);
+        return box;
+      });
+      const extra = [];
+      if (published.length) {
+        const clear = node('button', `Remove the ${published.length} offered tiebreaker line${published.length === 1 ? '' : 's'}`);
+        clear.type = 'button';
+        clear.onclick = () => act(async () => { for (const p of published) await api.remove(me.token, p.id); }, 'The offered tiebreaker lines were removed.');
+        extra.push(node('p', 'New suggestions can change the result: remove the old tiebreaker lines before offering new ones (3 at most).', 'small'), clear);
+      }
+      $('tieOut').replaceChildren(...boxes, ...extra);
     }, 30);
   };
 }
@@ -178,7 +197,9 @@ function draw(view, me) {
   $('boardCutoff').textContent = view.locked
     ? 'Picks for this draw are closed.'
     : `Picks close ${when.format(new Date(view.cutoff))} at 10:30 p.m. Toronto time.`;
-  $('boardForm').hidden = view.locked;
+  const ticketBought = lotto && view.picks.some((p) => p.status === 'bought');
+  $('boardForm').hidden = view.locked || (ticketBought && !(me.admin || me.buyer));
+  if (ticketBought && !view.locked) $('boardCutoff').textContent += ' A ticket is already bought for this draw, so no more lines can be suggested or voted for.';
   const hasGroup = view.picks.some((p) => p.kind === 'group');
   $('boardGroupLabel').hidden = !(lotto && me.admin && !hasGroup && !editing);
   if ($('boardGroupLabel').hidden) $('boardGroup').checked = false;
@@ -211,7 +232,7 @@ export async function showResult(me, day, box = $('boardResult')) {
     win.append(node('strong', 'Winning numbers '), chips(draw.numbers), ` Bonus ${draw.bonus}`);
     const cards = score.entries.map((e) => {
       const card = node('div', undefined, `pick-card${e.prize.kind !== 'none' && e.counted ? ' mine' : ''}`);
-      const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : `Suggested by ${e.name}`) : e.name;
+      const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : e.kind === 'tiebreak' ? `Tiebreaker line (${e.name})` : `Suggested by ${e.name}`) : e.name;
       const line = node('p', undefined, 'pick-head');
       line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
       const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ` : 'Not on the ticket: it was not marked bought, so it does not count. ', 'small');

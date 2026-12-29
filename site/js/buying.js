@@ -90,6 +90,7 @@ async function drawBuying() {
       if (gameId === 'lottomax') {
         if (pick.kind === 'group') row.append(' ', node('span', 'Group line', 'votes'));
         else {
+          if (pick.kind === 'tiebreak') row.append(' ', node('span', 'Tiebreaker', 'votes'));
           const [button, detail] = voteControls(pick);
           row.append(' ', button);
           card.append(detail);
