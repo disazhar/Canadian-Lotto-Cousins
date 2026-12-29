@@ -86,7 +86,7 @@ details { margin: .75rem 0; }
 .shots h4, .key h4 { margin: .25rem 0 .5rem; }
 .shots li { margin-bottom: .25rem; }
 code { word-break: break-all; }
-body[data-role="friend"] .admin-only { display: none; }
+body[data-role="friend"] .admin-only, body[data-role="buyer"] .admin-only, body[data-role="friend"] .buyer-ok { display: none; }
 [hidden] { display: none !important; }
 .calendar { max-width: 22rem; margin: 0 0 1rem; }
 .cal-head { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .4rem; }

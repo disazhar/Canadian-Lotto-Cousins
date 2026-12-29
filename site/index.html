@@ -214,9 +214,17 @@
       <div id="latest" aria-live="polite"></div>
       <button id="update" class="action">Update results</button>
       <p id="updateInfo" class="small" role="status"></p>
-      <div id="extras" class="admin-only">
+      <div id="extras" class="buyer-ok">
         <h3>MaxMillions and MAXPLUS</h3>
-        <p class="small">Add as many screenshots as you like, in as many rounds as you like. Each one is read with your Gemini key from Settings.</p>
+        <p class="small">Add as many screenshots as you like, in as many rounds as you like. Each one is read with a Gemini key saved on this device.</p>
+        <details class="how">
+          <summary>Keys on this device</summary>
+          <p class="small">The admin gives you these two keys. Paste each once; they stay only in this browser and are removed when you sign out.</p>
+          <p id="xKeyInfo" class="small" role="status"></p>
+          <label>Gemini key <input id="xGemini" type="password" autocomplete="off" spellcheck="false"></label>
+          <label>GitHub token <input id="xToken" type="password" autocomplete="off" spellcheck="false"></label>
+          <button id="xKeySave" type="button">Save keys</button>
+        </details>
         <p class="small">What happens to them: the lines are saved with the draw for everyone. The Check tab then tells you whether any of your lines won, and the same lines also feed one method, "MaxMillions / MAXPLUS lines". They are drawn separately from the main draw, so they cannot help predict it.</p>
         <label>Draw <select id="extraDate"></select></label>
         <div class="shots">

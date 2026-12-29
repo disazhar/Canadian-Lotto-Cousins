@@ -95,7 +95,7 @@ export async function startGate(openGame) {
   let checking = false;
   let first = null;
 
-  const roleOf = (login) => (login.admin ? 'admin' : 'friend');
+  const roleOf = (login) => (login.admin ? 'admin' : login.buyer ? 'buyer' : 'friend');
 
   const isFresh = () => $('gateName').selectedOptions[0]?.dataset.fresh === '1';
   // A name with no password yet shows the choose-a-password boxes instead of the password box.

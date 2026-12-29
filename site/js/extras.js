@@ -4,7 +4,7 @@ import { runWorkflow } from './github.js';
 import { matches } from './engine.js';
 import { game } from './game.js';
 import { createApi } from './picks-api.js';
-import { savedGeminiKey, savedPicksLogin, savedToken } from './store.js';
+import { saveGeminiKey, saveToken, savedGeminiKey, savedPicksLogin, savedToken } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => ($('extraInfo').textContent = text);
@@ -59,7 +59,25 @@ function drawList(kind) {
 }
 
 // `linesFor(date)` gives every line that existed before that draw; `reload` refreshes the page data.
+function setupKeyBox() {
+  const draw = () => {
+    $('xKeyInfo').textContent = `Gemini key: ${savedGeminiKey() ? 'saved' : 'not saved'}. GitHub token: ${savedToken() ? 'saved' : 'not saved'}.`;
+  };
+  $('xKeySave').onclick = () => {
+    const gemini = $('xGemini').value.trim();
+    const token = $('xToken').value.trim();
+    if (gemini) saveGeminiKey(gemini);
+    if (token) saveToken(token);
+    $('xGemini').value = $('xToken').value = '';
+    draw();
+    window.dispatchEvent(new Event('keys-changed'));
+  };
+  window.addEventListener('keys-changed', draw);
+  draw();
+}
+
 export function setupExtras({ linesFor, reload }) {
+  setupKeyBox();
   const busy = (on) => {
     for (const kind of KINDS) part('read', kind).disabled = on;
     $('saveExtra').disabled = on;
@@ -76,7 +94,7 @@ export function setupExtras({ linesFor, reload }) {
 
     part('read', kind).onclick = async () => {
       const key = savedGeminiKey();
-      if (!key) return say('Add your Gemini key in Settings first.');
+      if (!key) return say('Save your Gemini key under "Keys on this device" first.');
       if (!kind.files.length) return say(`Choose ${kind.name} screenshots first.`);
       const playing = game.id;
       const queue = [...kind.files];
@@ -148,7 +166,7 @@ export function setupExtras({ linesFor, reload }) {
 
   $('saveExtra').onclick = async () => {
     const token = savedToken();
-    if (!token) return say('Add your GitHub token in Settings first.');
+    if (!token) return say('Save your GitHub token under "Keys on this device" first.');
     let entered;
     try {
       entered = KINDS.map((kind) => ({ kind, lines: checkedLines(kind) })).filter((e) => e.lines.length);
