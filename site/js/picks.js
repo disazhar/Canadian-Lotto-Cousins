@@ -6,7 +6,8 @@ import { game } from './game.js';
 import { createBoxes } from './numberboxes.js';
 import { createApi } from './picks-api.js';
 import { extraChecks, prizeClass } from './prizes.js';
-import { explain, tiebreakOptions } from './tiebreak.js';
+import { rank, TOTAL } from './combinations.js';
+import { explain, leftOut, tiebreakOptions } from './tiebreak.js';
 import { money, scoreBoard } from './scoring.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -38,6 +39,17 @@ function chips(numbers, hits = []) {
   const row = node('span', undefined, 'chips');
   row.append(...numbers.map((n) => node('span', String(n), `chip${hits.includes(n) ? ' hit' : ''}`)));
   return row;
+}
+
+// Lines bought or used as the group line in earlier draws: "numbers" -> date.
+let used = new Map();
+const fmt = (n) => n.toLocaleString('en-CA');
+const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+// "Combination 12,345 of 133,784,560", plus a warning when this exact line was played before.
+export function comboNote(numbers) {
+  const before = used.get([...numbers].sort((a, b) => a - b).join(','));
+  const note = node('p', `Combination ${fmt(rank(numbers))} of ${fmt(TOTAL)}.${before ? ` Already played on ${shortDay(before)}.` : ''}`, before ? 'warning' : 'small');
+  return note;
 }
 
 let draws = [];
@@ -109,7 +121,7 @@ function pickRow(pick, view, me, lotto) {
       actions.append(' ', button);
     }
   }
-  card.prepend(head, chips(pick.numbers));
+  card.prepend(head, chips(pick.numbers), comboNote(pick.numbers));
   if (actions.childNodes.length) card.append(actions);
   return card;
 }
@@ -153,21 +165,32 @@ function drawTie(view, me) {
   const bought = view.picks.some((p) => p.status === 'bought');
   const show = game.id === 'lottomax' && (me.admin || me.buyer) && !view.locked && !bought && extras.length > 1;
   $('boardTie').hidden = !show;
-  $('tieOut').replaceChildren();
+  const sig = JSON.stringify(extras.map((p) => [p.numbers, p.voters]));
+  // Results stay on screen between refreshes; if the suggestions changed meanwhile, say so instead of wiping them.
+  if (!show) $('tieOut').replaceChildren();
+  else if ($('tieOut').dataset.sig && $('tieOut').dataset.sig !== sig && !$('tieOut').querySelector('.stale')) {
+    $('tieOut').prepend(node('p', 'The suggestions changed after these options were made. Press the tiebreaker button again for fresh options.', 'warning stale'));
+  }
   $('tieRun').onclick = () => {
     $('tieOut').replaceChildren(node('p', 'Working\u2026', 'small'));
+    $('tieOut').dataset.sig = sig;
     setTimeout(() => {
       const tools = tieTools();
       if (!tools) return $('tieOut').replaceChildren(node('p', 'The results are not loaded yet. Try again in a moment.', 'warning'));
-      const lines = extras.map((p) => ({ numbers: p.numbers, weight: 1 + (p.voters?.length ?? 0) }));
-      const options = tiebreakOptions({ lines, score: tools.score, valid: tools.valid, pick: game.pick, pool: game.pool, count: 3 });
+      const lines = extras.map((p) => ({ numbers: p.numbers, weight: 1 + (p.voters?.length ?? 0), names: [p.name, ...(p.voters ?? [])] }));
+      const fresh = (line) => !used.has(line.join(','));
+      const options = tiebreakOptions({ lines, score: tools.score, valid: (line) => fresh(line) && tools.valid(line), pick: game.pick, pool: game.pool, count: 3 });
       if (!options.length) return $('tieOut').replaceChildren(node('p', 'No line passed all the checks. Try again after the next result.', 'warning'));
       const group = view.picks.find((p) => p.kind === 'group');
       const boxes = options.map((result, i) => {
         const box = node('div', undefined, 'pick-card mine');
         box.append(node('strong', `Option ${i + 1}`), ' ', chips(result.line), node('ul', undefined, 'small'));
         box.lastChild.append(...explain(result).map((text) => node('li', text)));
-        if (result.adjusted) box.append(node('p', 'Some of the most popular numbers were swapped to keep a typical shape that is not a past winner.', 'small'));
+        box.insertBefore(comboNote(result.line), box.lastChild);
+        const skipped = leftOut(result);
+        if (skipped.length) box.append(node('p', `Suggested but not used: ${skipped.join('; ')}.`, 'small'));
+        box.append(node('p', 'Lines already bought in earlier draws are never offered again.', 'small'));
+        if (result.adjusted) box.append(node('p', 'Some of the most popular numbers were swapped to keep a typical shape that is not a past winner, and not a line already played.', 'small'));
         const publish = node('button', 'Offer as a tiebreaker line');
         publish.type = 'button';
         publish.onclick = () => act(() => api.add(me.token, { game: game.id, date, numbers: result.line, kind: 'tiebreak' }), 'Tiebreaker line offered. Everyone can vote for it.');
@@ -234,10 +257,10 @@ export async function showResult(me, day, box = $('boardResult')) {
       const card = node('div', undefined, `pick-card${e.prize.kind !== 'none' && e.counted ? ' mine' : ''}`);
       const title = game.id === 'lottomax' ? (e.kind === 'group' ? `Group line (${e.name})` : e.kind === 'tiebreak' ? `Tiebreaker line (${e.name})` : `Suggested by ${e.name}`) : e.name;
       const line = node('p', undefined, 'pick-head');
-      line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
+      line.append(node('strong', title), ' ', chips(e.numbers, draw.numbers));
       const result = node('p', e.counted ? `Matched ${e.prize.main} of ${game.pick}${e.prize.bonus ? ' plus the bonus' : ''}. ` : 'Not on the ticket: it was not marked bought, so it does not count. ', 'small');
       result.append(node('span', `${e.counted ? '' : 'Would have won: '}${prizeText(e.prize)}`, `win ${prizeClass(e.prize)}`));
-      card.append(line, result);
+      card.append(line, node('p', `Combination ${fmt(rank(e.numbers))} of ${fmt(TOTAL)}.`, 'small'), result);
       if (game.id === 'lottomax') {
         for (const x of extraChecks(e.numbers, draw)) {
           if (!x.entered) card.append(node('p', `${x.name}: lines not entered for this draw yet.`, 'small'));
@@ -293,7 +316,9 @@ async function load() {
   const me = savedPicksLogin();
   if (!me) return expire();
   try {
-    draw(await api.board(me.token, game.id, date), me);
+    const [view, past] = await Promise.all([api.board(me.token, game.id, date), api.history(me.token, game.id, date).catch(() => ({ lines: [] }))]);
+    used = new Map(past.lines.map((l) => [l.numbers.join(','), l.date]));
+    draw(view, me);
   } catch (error) {
     if (error.status === 401) return expire();
     say(error.message);
@@ -400,7 +425,7 @@ export async function openPicks() {
   clearInterval(timer);
   timer = setInterval(() => {
     if ($('board').hidden || !savedPicksLogin()) return clearInterval(timer);
-    if (!boxes.line().length && !editing) load();
+    if (!boxes.line().length && !editing && !$('tieOut').childElementCount) load();
   }, REFRESH_MS);
 }
 

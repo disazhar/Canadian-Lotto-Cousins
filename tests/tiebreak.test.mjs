@@ -55,3 +55,18 @@ test('up to three different options are offered, each led by the shared numbers'
   assert.equal(new Set(options.map((o) => o.line.join())).size, 3);
   for (let i = 1; i < options.length; i++) assert.ok(options[i].line.filter((n) => options[0].line.includes(n)).length <= 5);
 });
+
+test('each number says who chose it and how it ranked among equals', () => {
+  const lines = [
+    { numbers: [1, 2, 3], weight: 1, names: ['Amina'] },
+    { numbers: [1, 2, 4], weight: 1, names: ['Bilal'] },
+    { numbers: [1, 5, 6], weight: 1, names: ['Chen'] },
+  ];
+  const [best] = tiebreakOptions({ lines, score: (n) => 1 / n, valid: () => true, pick: 3, pool: 10, count: 1 });
+  const one = best.parts.find((p) => p.number === 1);
+  assert.deepEqual(one.names.sort(), ['Amina', 'Bilal', 'Chen']);
+  assert.match(explain(best)[0], /^1: chosen by all 3 cousins \(Amina, Bilal, Chen\)/);
+  const two = best.parts.find((p) => p.number === 2);
+  assert.equal(two.count, 2);
+  assert.ok(best.left.every((p) => p.rank >= 1 && p.rank <= p.of));
+});

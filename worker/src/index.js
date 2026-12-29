@@ -53,8 +53,10 @@ async function who(request, env, now) {
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
   const payload = token ? await readToken(token, env.TOKEN_SECRET, now) : null;
   if (!payload) return refuse(401, 'Please sign in again.');
-  const me = await one(env.DB, 'SELECT id, name, is_admin, is_buyer FROM cousins WHERE id = ?', payload.sub);
+  const me = await one(env.DB, 'SELECT id, name, is_admin, is_buyer, last_seen FROM cousins WHERE id = ?', payload.sub);
   if (!me) return refuse(401, 'Please sign in again.');
+  // Any request from a signed-in app counts as "online"; written at most every 20 seconds.
+  if (now - me.last_seen > 20000) await run(env.DB, 'UPDATE cousins SET last_seen = ? WHERE id = ?', now, me.id);
   return { id: me.id, name: me.name, admin: Boolean(me.is_admin), buyer: Boolean(me.is_buyer) };
 }
 
@@ -171,7 +173,7 @@ async function addPick(env, me, data, now) {
   if (clash && game === 'lottomax' && kind === 'extra' && (clash.kind === 'extra' || clash.kind === 'tiebreak')) return castVote(env, me, clash.id, now);
   if (clash) refuse(409, `${clash.name} already has that line.`, { by: clash.name });
   const done = await run(env.DB, 'INSERT INTO picks (game, draw_date, cousin_id, numbers, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', game, date, me.id, text, kind, now, now);
-  await note(env, me, game, date, kind === 'group' ? `set the group line ${text.split(',').join(' ')}` : `added ${text.split(',').join(' ')}`, now);
+  await note(env, me, game, date, kind === 'group' ? `set the group line ${text.split(',').join(' ')}` : kind === 'tiebreak' ? `offered the tiebreaker line ${text.split(',').join(' ')}. Please vote for it` : game === 'lottomax' ? `suggested ${text.split(',').join(' ')}. Vote for it if you want it` : `added ${text.split(',').join(' ')}`, now);
   return { id: done.meta.last_row_id, numbers, kind };
 }
 
@@ -255,7 +257,18 @@ async function setStatus(env, me, id, data, now) {
   if (!['open', 'bought', 'not_bought'].includes(data.status)) refuse(400, 'The status must be open, bought or not_bought.');
   await run(env.DB, 'UPDATE picks SET status = ?, updated_at = ? WHERE id = ?', data.status, now, id);
   await note(env, me, row.game, row.draw_date, `marked ${row.numbers.split(',').join(' ')} as ${{ open: 'waiting', bought: 'bought', not_bought: 'not bought' }[data.status]}`, now);
-  return { id, status: data.status };
+  // A bought Lotto Max suggestion or tiebreaker line becomes the group line (unless the group line is itself already bought).
+  let group = false;
+  if (data.status === 'bought' && row.game === 'lottomax' && ['extra', 'tiebreak'].includes(row.kind)) {
+    const old = await one(env.DB, "SELECT id, status FROM picks WHERE game = ? AND draw_date = ? AND kind = 'group'", row.game, row.draw_date);
+    if (!old || old.status !== 'bought') {
+      if (old) await run(env.DB, 'DELETE FROM picks WHERE id = ?', old.id);
+      await run(env.DB, "UPDATE picks SET kind = 'group' WHERE id = ?", id);
+      await note(env, me, row.game, row.draw_date, `made ${row.numbers.split(',').join(' ')} the group line`, now);
+      group = true;
+    }
+  }
+  return { id, status: data.status, group };
 }
 
 async function setShares(env, me, data, now) {
@@ -338,6 +351,22 @@ async function route(request, env, now) {
   if (method === 'POST' && path === '/activity/seen') {
     const latest = await one(env.DB, 'SELECT MAX(id) AS id FROM activity');
     await run(env.DB, 'UPDATE cousins SET seen_activity = ? WHERE id = ?', latest?.id ?? 0, me.id);
+    return { ok: true };
+  }
+  if (method === 'GET' && path === '/history') {
+    const game = url.searchParams.get('game');
+    const before = url.searchParams.get('before') ?? '9999-12-31';
+    if (!GAMES[game] || !/^\d{4}-\d{2}-\d{2}$/.test(before)) refuse(400, 'Give a game and a date.');
+    const rows = await all(env.DB, "SELECT draw_date, numbers FROM picks WHERE game = ? AND draw_date < ? AND (status = 'bought' OR kind = 'group') ORDER BY draw_date DESC LIMIT 400", game, before);
+    const seen = new Set();
+    return { lines: rows.filter((r) => !seen.has(r.numbers) && seen.add(r.numbers)).map((r) => ({ date: r.draw_date, numbers: parseLine(r.numbers) })) };
+  }
+  if (method === 'GET' && path === '/presence') {
+    const rows = await all(env.DB, 'SELECT name, last_seen FROM cousins ORDER BY name');
+    return { cousins: rows.map((r) => ({ name: r.name, online: now - r.last_seen < 45000 })) };
+  }
+  if (method === 'POST' && path === '/signout') {
+    await run(env.DB, 'UPDATE cousins SET last_seen = 0 WHERE id = ?', me.id);
     return { ok: true };
   }
   if (method === 'GET' && path === '/me') return { name: me.name, admin: me.admin, buyer: me.buyer };

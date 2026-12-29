@@ -45,9 +45,13 @@
   <div id="games" class="front" hidden>
     <div class="clock" data-clock="both" role="timer" aria-live="off"></div>
     <h1>Choose your game</h1>
+    <div class="lobby">
+    <ul id="whoLeft" class="who" aria-label="Cousins"></ul>
     <div class="choices">
       <button id="openLotto" class="choice"><img src="img/lotto-max.webp" alt="" width="160" height="160"><span>Lotto Max</span></button>
       <button id="openOntario" class="choice"><img src="img/ontario-49.png" alt="" width="160" height="160"><span>Ontario 49</span></button>
+    </div>
+    <ul id="whoRight" class="who" aria-label="Cousins"></ul>
     </div>
     <p>
       <button id="openSettings" class="admin-only" type="button">Settings</button>
@@ -136,6 +140,7 @@
       <p>What the other cousins did lately.</p>
       <p><button id="activityAlerts" type="button">Turn on alerts</button></p>
       <p id="activityAlertNote" class="small"></p>
+      <p><label class="inline"><input id="activitySound" type="checkbox" checked> Play a sound when something new happens</label></p>
       <div id="activityList"></div>
     </div>
   </div>

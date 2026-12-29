@@ -19,7 +19,13 @@ const KEEP = 80;
 export function tiebreakOptions({ lines, score, valid, pick, pool, count = 3 }) {
   const people = lines.reduce((sum, l) => sum + l.weight, 0);
   const votes = Array(pool + 1).fill(0);
-  for (const l of lines) for (const n of l.numbers) votes[n] += l.weight;
+  const who = Array.from({ length: pool + 1 }, () => new Set());
+  for (const l of lines) {
+    for (const n of l.numbers) {
+      votes[n] += l.weight;
+      for (const name of l.names ?? []) who[n].add(name);
+    }
+  }
   const value = (n) => votes[n] * 1000 + score(n);
   const ranked = Array.from({ length: pool }, (_, i) => i + 1).sort((a, b) => value(b) - value(a) || a - b);
 
@@ -45,21 +51,33 @@ export function tiebreakOptions({ lines, score, valid, pick, pool, count = 3 }) 
   if (!chosenOptions.length) return [];
 
   const ideal = ranked.slice(0, pick).sort((a, b) => a - b).join();
+  // Where a number stands among the numbers with the same number of cousins behind it (best logic score first).
+  const standing = (n) => {
+    const same = ranked.filter((m) => votes[m] === votes[n]).sort((a, b) => score(b) - score(a) || a - b);
+    return { rank: same.indexOf(n) + 1, of: same.length };
+  };
+  const detail = (n) => ({ number: n, count: votes[n], names: [...who[n]], ...standing(n) });
   return chosenOptions.map(({ line }) => ({
     line,
     people,
-    parts: line.map((n) => ({ number: n, count: votes[n] })),
+    parts: line.map(detail),
+    left: ranked.filter((n) => votes[n] > 0 && !line.includes(n)).map(detail),
     adjusted: line.join() !== ideal,
   }));
 }
 
 export const tiebreak = (input) => tiebreakOptions({ ...input, count: 1 })[0] ?? null;
 
-// One short sentence per number, for the screen.
+// One sentence per number: who chose it and, among equals, how the logics ranked it.
 export function explain(result) {
   return result.parts.map((p) => {
-    if (p.count === result.people && result.people > 1) return `${p.number}: chosen by all ${result.people} cousins`;
-    if (p.count > 0) return `${p.number}: chosen by ${p.count} of ${result.people} cousins`;
-    return `${p.number}: nobody chose it; added because the logics rate it well`;
+    const by = p.names.length ? ` (${p.names.join(', ')})` : '';
+    if (p.count === 0) return `${p.number}: nobody chose it; the logics rate it ${p.rank} of ${p.of} unchosen numbers`;
+    const all = p.count === result.people && result.people > 1 ? `all ${result.people} cousins` : `${p.count} of ${result.people} cousins`;
+    const tie = p.of > 1 ? `; ${p.of} numbers had that many, the logics rate it ${p.rank} of ${p.of}` : '';
+    return `${p.number}: chosen by ${all}${by}${tie}`;
   });
 }
+
+// Suggested numbers that did not make the line, so a skipped number can be explained.
+export const leftOut = (result) => result.left.map((p) => `${p.number} (${p.names.join(', ') || 'nobody'}; rated ${p.rank} of ${p.of} with ${p.count} cousin${p.count === 1 ? '' : 's'})`);

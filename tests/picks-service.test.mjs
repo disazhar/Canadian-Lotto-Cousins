@@ -111,12 +111,12 @@ test('Lotto Max: the admin sets one group line, anyone suggests extras, the admi
   assert.equal((await call(env, 'POST', '/shares', { date: LM_DATE, names: ['Amina', 'Chen'] }, amina)).status, 200);
   const view = (await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data;
   assert.deepEqual(view.shares, ['Amina', 'Chen']);
-  assert.deepEqual(view.picks.map((p) => [p.kind, p.name, p.status]), [['group', 'Amina', 'open'], ['extra', 'Bilal', 'bought']]);
+  assert.deepEqual(view.picks.map((p) => [p.kind, p.name, p.status]), [['group', 'Bilal', 'bought']]); // buying a suggestion makes it the group line and drops the unbought one
   // A bought line is locked for everyone but the buyer.
   assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, bilal)).status, 409);
   assert.equal((await call(env, 'DELETE', `/picks/${mine.data.id}`, null, bilal)).status, 409);
   assert.equal((await call(env, 'PUT', `/picks/${mine.data.id}`, { numbers: [11, 20, 30, 40, 50, 51, 52] }, amina)).status, 200);
-  assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.picks[1].status, 'open'); // an edit needs finalizing again
+  assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.picks[0].status, 'open'); // an edit needs finalizing again
   assert.equal((await call(env, 'POST', '/shares', { date: LM_DATE, names: null }, amina)).data.shares, null);
   assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.shares, null);
 });
@@ -225,17 +225,18 @@ test('every add, vote, change and mark leaves a note the other cousins see as un
   await call(env, 'POST', '/picks', line, chen); // becomes a vote
   await call(env, 'POST', `/picks/${added.data.id}/status`, { status: 'bought' }, amina);
   const feed = (await call(env, 'GET', '/activity', null, chen)).data;
-  assert.equal(feed.items.length, 3);
-  assert.deepEqual(feed.items.map((i) => i.by), ['Amina', 'Chen', 'Bilal']);
-  assert.match(feed.items[2].text, /^Bilal added 1 2 3 4 5 6 7 \(Lotto Max, /);
-  assert.equal(feed.unread, 2); // Chen's own note is not unread for Chen
+  assert.equal(feed.items.length, 4);
+  assert.deepEqual(feed.items.map((i) => i.by), ['Amina', 'Amina', 'Chen', 'Bilal']);
+  assert.match(feed.items[3].text, /^Bilal suggested 1 2 3 4 5 6 7\. Vote for it if you want it \(Lotto Max, /);
+  assert.match(feed.items[0].text, /made 1 2 3 4 5 6 7 the group line/);
+  assert.equal(feed.unread, 3); // Chen's own note is not unread for Chen
   assert.equal((await call(env, 'POST', '/activity/seen', {}, chen)).status, 200);
   assert.equal((await call(env, 'GET', '/activity', null, chen)).data.unread, 0);
-  assert.equal((await call(env, 'GET', '/activity', null, bilal)).data.unread, 2);
+  assert.equal((await call(env, 'GET', '/activity', null, bilal)).data.unread, 3);
   assert.equal((await call(env, 'GET', '/activity')).status, 401);
   // a buyer who is not an admin may set the group line
   await call(env, 'POST', '/admin/cousins/buyer', { name: 'Bilal', buyer: true }, amina);
-  assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [8, 9, 10, 11, 12, 13, 14], kind: 'group' }, bilal)).status, 200);
+  assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [8, 9, 10, 11, 12, 13, 14], kind: 'group' }, bilal)).status, 409); // allowed to, but the bought line is already the group line
   assert.equal((await call(env, 'POST', '/picks', { ...line, numbers: [20, 21, 22, 23, 24, 25, 26], kind: 'group' }, chen)).status, 403);
 });
 
@@ -264,7 +265,12 @@ test('the buyer offers up to three tiebreaker lines; everyone may vote for them;
   assert.equal((await call(env, 'POST', `/picks/${ids[2]}/status`, { status: 'bought' }, amina)).status, 200);
   assert.equal((await call(env, 'POST', '/picks', at(40), (await signIn(env, 'Chen', 'c')).token)).status, 409);
   assert.equal((await call(env, 'POST', `/picks/${ids[0]}/vote`, null, chen)).status, 409);
-  assert.equal((await call(env, 'POST', '/picks', { ...at(30), kind: 'group' }, amina)).status, 200); // the buyer can still set the group line
+  assert.equal((await call(env, 'POST', '/picks', { ...at(30), kind: 'group' }, amina)).status, 409); // the bought line is already the group line
+  assert.equal((await call(env, 'GET', `/board?game=lottomax&date=${LM_DATE}`, null, bilal)).data.picks.find((p) => p.kind === 'group').numbers[0], 36);
+  const past = (await call(env, 'GET', '/history?game=lottomax&before=9999-12-31', null, bilal)).data.lines;
+  assert.deepEqual(past.map((l) => l.numbers[0]), [36]); // remembered for later draws
+  const presence = (await call(env, 'GET', '/presence', null, bilal)).data.cousins;
+  assert.ok(presence.find((c) => c.name === 'Bilal').online);
 });
 
 test('tokens cannot be forged or used after they expire; only listed websites may call', async () => {

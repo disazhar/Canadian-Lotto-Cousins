@@ -233,7 +233,16 @@ export async function startGate(openGame) {
     window.dispatchEvent(new Event('activity-opened'));
   };
   $('activityBack').onclick = () => show('games');
-  $('signOut').onclick = () => lock();
+  window.addEventListener('activity-go', async (e) => {
+    show('app');
+    await openGame(e.detail.game);
+    document.querySelector('#tabs [data-tab="board"]').click();
+  });
+  $('signOut').onclick = () => {
+    const me = savedPicksLogin();
+    if (me) createApi().signOut(me.token).catch(() => {});
+    lock();
+  };
   window.addEventListener('session-expired', () => lock('Please sign in again.'));
 
   // Loaded last and not awaited, so the form works while the verses are still arriving.
