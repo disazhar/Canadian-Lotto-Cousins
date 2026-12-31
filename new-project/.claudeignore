@@ -1,0 +1,35 @@
+# Secrets — never read
+.env
+*.env
+.env.*
+.env.local
+.env.*.local
+**/*.key
+**/*.pem
+**/service-account*.json
+**/credentials*.json
+
+# Project hygiene — archived content (Claude must not read these)
+**/.archive/
+
+# Generated / export files — too large, not useful for Claude
+**/graphify-out/
+**/csv_exports/
+**/exports/
+**/*.dump
+**/*.sql.gz
+
+# Build artifacts
+**/node_modules/
+**/.next/
+**/dist/
+**/build/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/venv/
+
+# IDE + session noise
+**/.superpowers/
+**/.vscode/
+**/.idea/

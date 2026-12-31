@@ -298,20 +298,29 @@ export async function showResult(me, day, box = $('boardResult')) {
   }
 }
 
-// Earlier draws that had picks; pressing one shows how everybody did.
+// A dropdown of the earlier draws that had picks; choosing one shows how everybody did.
+export function datePicker(dates, onPick) {
+  const label = node('label', 'Draw date ');
+  const select = node('select');
+  select.append(node('option', 'Choose a draw date\u2026'));
+  select.firstChild.value = '';
+  for (const d of [...dates].sort().reverse()) {
+    const option = node('option', dayText.format(new Date(`${d}T12:00:00Z`)));
+    option.value = d;
+    select.append(option);
+  }
+  select.onchange = () => select.value && onPick(select.value);
+  label.append(select);
+  return label;
+}
+
+// Earlier draws that had picks.
 async function drawDates(me) {
   try {
     const { dates } = await api.dates(me.token, game.id);
     const past = dates.filter((d) => d !== date);
     $('boardPast').hidden = !past.length;
-    $('boardDates').replaceChildren(
-      ...past.map((d) => {
-        const button = node('button', d);
-        button.type = 'button';
-        button.onclick = () => showResult(me, d);
-        return button;
-      }),
-    );
+    $('boardDates').replaceChildren(datePicker(past, (d) => showResult(me, d)));
   } catch {
     $('boardPast').hidden = true;
   }

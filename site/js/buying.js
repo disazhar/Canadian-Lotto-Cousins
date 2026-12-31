@@ -3,7 +3,7 @@
 import { nextDraw } from './engine.js';
 import { GAMES, useGame } from './game.js';
 import { createApi } from './picks-api.js';
-import { setPicksDraws, showResult, voteControls } from './picks.js';
+import { datePicker, setPicksDraws, showResult, voteControls } from './picks.js';
 import { tiersFor } from './prizes.js';
 import { forgetPicksLogin, savePicksLogin, savedPicksLogin } from './store.js';
 
@@ -123,15 +123,10 @@ async function drawBuying() {
     const past = dates.filter((d) => d !== date);
     $('buyPast').hidden = !past.length;
     $('buyDates').replaceChildren(
-      ...past.map((d) => {
-        const button = node('button', d);
-        button.type = 'button';
-        button.onclick = async () => {
-          setPicksDraws(await loadDraws(chosen.file).catch(() => []));
-          useGame(gameId);
-          showResult(me, d, $('buyResult'));
-        };
-        return button;
+      datePicker(past, async (d) => {
+        setPicksDraws(await loadDraws(chosen.file).catch(() => []));
+        useGame(gameId);
+        showResult(me, d, $('buyResult'));
       }),
     );
   } catch {
