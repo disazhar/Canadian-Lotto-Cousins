@@ -4,3 +4,6 @@ templates/
 graphify-out/
 .claude/settings.local.json
 .wrangler/
+
+# unrelated template folder, not part of this site
+/new-project/
